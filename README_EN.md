@@ -1,13 +1,13 @@
 > **Project Guide (HTML Blog): [https://systemsssx.github.io/systemo-ebook/](https://systemsssx.github.io/systemo-ebook/)**
 >
-> **[简体中文](README.md) | [English](README_EN.md) | [Download Release](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.0.0) | [Changelog](CHANGELOG.md)**
+> **[简体中文](README.md) | [English](README_EN.md) | [Download Release](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.1.0) | [Changelog](CHANGELOG.md)**
 
 # systemo ebook
 
 A local Windows desktop tool for finding web novels, formatting TXT files into EPUBs, transferring books to e-readers or phones, and reading locally.
 
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-3A291B)](https://github.com/systemsssx/systemo-ebook/releases)
-[![release](https://img.shields.io/badge/release-v2.0.0-8E6E3E)](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.0.0)
+[![release](https://img.shields.io/badge/release-v2.1.0-8E6E3E)](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.1.0)
 [![blog](https://img.shields.io/badge/docs-HTML%20Blog-5C4631)](https://systemsssx.github.io/systemo-ebook/)
 [![GitHub stars](https://img.shields.io/github/stars/systemsssx/systemo-ebook?style=social)](https://github.com/systemsssx/systemo-ebook/stargazers)
 
@@ -32,7 +32,7 @@ A local Windows desktop tool for finding web novels, formatting TXT files into E
 ## How Each Part Works
 
 ### Downloading, Chapter Splitting, and Covers
-- **Source routing**: Supports both fast general sources and proofread sources; light novel charts support pagination and inline volume selection on each card, and active downloads can be cancelled anytime.
+- **Source routing & Curated Pro Max**: Alongside fast general sources, proofread sources, and light novel volume pickers, the app now bundles the headless `heartleo/zlib` CLI as "Curated Pro Max". Sign in from the top bar with persistent local session state, view remaining daily download quota in the source picker, pick from the top 2 locally scored curated editions, and automatically unpack downloaded EPUBs into clean TXT (preserving original chapter markers and high-res covers) before repacking with EasyPub's unified typography.
 - **Editable TXT splitting**: When a local TXT file has irregular chapter headings, you can inspect the parsed list and add, delete, or rename chapters before packaging.
 - **Cover selection and local upscaling**: Compares identical cover images across sources to pick the sharper original, then runs a local offline upscaler without paid external APIs.
 
@@ -66,7 +66,7 @@ A local Windows desktop tool for finding web novels, formatting TXT files into E
 ## Privacy and Usage Boundaries
 
 - **Local execution**: Text cleanup, chapter splitting, cover upscaling, and library management run on your own PC; public source and release archives contain zero user settings, library records, cookies, or proxy credentials.
-- **Accounts and network**: Kindle requires your own Amazon sign-in, Baidu relay authorizes in your local browser, and WiFi transfer requires the same LAN. If you prefer not to link Baidu Netdisk, use local cloud folder sync or WiFi transfer.
+- **Accounts and network**: Curated Pro Max (Z-Library) signs in via the top bar with persistent local sessions, Kindle requires your own Amazon sign-in, Baidu relay authorizes in your local browser, and WiFi transfer requires the same LAN. If you prefer not to link Baidu Netdisk, use local cloud folder sync or WiFi transfer.
 - **Built-in proxy note**: The proxy core stays off by default and yields to any existing system proxy. Public builds include no private subscription URL; set `EASYPUB_PROXY_SUB_URL` or use your system proxy if needed.
 
 ---
@@ -74,11 +74,11 @@ A local Windows desktop tool for finding web novels, formatting TXT files into E
 ## Getting Started
 
 ### Portable Full Package (Windows 10 / 11 x64)
-1. Download `systemo-ebook-v2.0.0-full.rar` from [Releases](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.0.0) (`275,575,368` bytes / `262.8 MiB`; unpacks to `335` files / `901.3 MB`).
+1. Download `systemo-ebook-v2.1.0-full.rar` from [Releases](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.1.0) (`281,723,323` bytes / `268.7 MiB`; unpacks to `338` files / `922.4 MB`).
 2. Extract to a writable folder (e.g. `D:\systemo-ebook`, not `C:\Program Files`) and keep the entire folder intact.
-3. Launch `EasyPub.exe`; backend runtime, Pandoc, fonts, and the local upscaler are bundled, and an empty library on first launch is expected.
+3. Launch `EasyPub.exe`; backend runtime, Pandoc, bundled `zlib` CLI, fonts, and the local upscaler are included, and an empty library on first launch is expected.
 
-SHA256: `A687ECB5E659A6088B92398E33895B9CD0899F8E1666DF5A7E65D4AB9D69272A`
+SHA256: `F63C8829D6BE476549D8C54A8648DFAFE031EA5CB11F437772E991FEAA792ACC`
 
 ### Running from Source & Custom Book Sources
 Requires Windows 10 / 11 x64, Node.js 18+, Python 3.11+, and Electron 27:
@@ -89,11 +89,11 @@ npm install
 npm start
 ```
 
-- Source and chart logic live in `novelmeta/` (metadata and covers), `novel_dl.py` (novel downloads), `rank_pool.py` (recommendations), and `linovelib.py` (light novel volumes).
-- Run `npm run bump` after modifying CSS/JS assets; large runtime binaries (`fonts/`, `models/`, `pandoc-3.10.2/`, `chromedriver.exe`, `tools/mihomo/`) ship in the Release archive rather than Git.
+- Source and parsing logic live in `zlib_manager.js` (Curated Pro Max driver & Top 2 scoring), `epub_to_txt.py` (heterogeneous EPUB unpacker), `novelmeta/` (metadata and covers), `novel_dl.py` (novel downloads), `rank_pool.py` (recommendations), and `linovelib.py` (light novel volumes).
+- Run `npm run bump` after modifying CSS/JS assets; large runtime binaries (`fonts/`, `models/`, `pandoc-3.10.2/`, `chromedriver.exe`, `tools/mihomo/`, `tools/zlib/`) ship in the Release archive rather than Git.
 
 ### Current Release Note
-Only the full edition is maintained, currently at **v2.0.0** (2026-11-23): switched to the Parchment V3 UI with draggable dual-page split view, added local cloud drive sync as the fourth transfer channel, moved Baidu auth to an isolated native Chrome/Edge session with auto-updating drivers for WiFi and cover fallback, and added multi-source same-art cover resolution selection. See [CHANGELOG.md](CHANGELOG.md) for full history.
+Only the full edition is maintained, currently at **v2.1.0** (2026-12-29): bundled the `heartleo/zlib` CLI headlessly with a native top-bar Z-Lib sign-in button and centered login modal, added "Curated Pro Max" with daily quota display and a local multi-factor Top 2 quality ranker to the source picker, and added a zero-dependency EPUB-to-TXT unpacker that preserves chapter markers and original covers for unified EasyPub repacking. See [CHANGELOG.md](CHANGELOG.md) for full history.
 
 ---
 
@@ -101,4 +101,4 @@ Only the full edition is maintained, currently at **v2.0.0** (2026-11-23): switc
 
 This is a non-commercial personal project built strictly for programming study and personal offline reading convenience—no ads, no paid courses, and no monetization. Its download and formatting features automate personal offline caching and EPUB typesetting for eye-friendly devices, not piracy distribution. Please respect copyright, use generated files strictly for personal offline reading, and support authors on official platforms.
 
-Built with [Electron](https://www.electronjs.org/), [foliate-js](https://github.com/johnfactotum/foliate-js), [@readium/css](https://github.com/readium/css), [Pandoc](https://pandoc.org/), [OpenCC](https://github.com/BYVoid/OpenCC), and [PyInstaller](https://pyinstaller.org/). **All rights reserved.**
+Built with [Electron](https://www.electronjs.org/), [foliate-js](https://github.com/johnfactotum/foliate-js), [@readium/css](https://github.com/readium/css), [Pandoc](https://pandoc.org/), [OpenCC](https://github.com/BYVoid/OpenCC), [heartleo/zlib](https://github.com/heartleo/zlib), and [PyInstaller](https://pyinstaller.org/). **All rights reserved.**

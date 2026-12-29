@@ -343,6 +343,34 @@ html[lang="en"] .top-link-btn {
     animation: epPulseDot 1s ease-in-out infinite;
 }
 
+/* ----- 顶栏内置 Z-Library 登录状态按钮（与节点开关同源羊皮卷基因） ----- */
+.zlib-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.zlib-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #6F5D46;
+    border: 1px solid rgba(189, 159, 112, 0.35);
+    flex-shrink: 0;
+    transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.zlib-switch.is-on .zlib-dot {
+    background: #C5A267;
+    border-color: #EAD8B5;
+    box-shadow: 0 0 6px rgba(197, 162, 103, 0.65);
+}
+
+.zlib-switch.is-checking .zlib-dot {
+    background: #B88F52;
+    animation: epPulseDot 1s ease-in-out infinite;
+}
+
 .ep-flat-ico,
 .btn-linen svg.ep-flat-ico {
     width: 13.5px;
@@ -1282,6 +1310,30 @@ body[data-split="dual"] #folioRight .page {
     white-space: pre-wrap;
 }
 
+.stk-tip {
+    display: none;
+    padding: 7px 11px;
+    border-radius: var(--r-input);
+    background: rgba(139, 58, 42, 0.10);
+    border: 1px solid rgba(139, 58, 42, 0.32);
+    color: var(--err-umber);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.stk-tip.on {
+    display: block;
+}
+
+.jx-book {
+    font-weight: 700;
+    color: var(--ink-primary);
+}
+
+.jx-warn {
+    color: var(--warn-ochre);
+}
+
 .ac-acts,
 .rec-actions {
     display: flex;
@@ -1321,6 +1373,7 @@ body[data-split="dual"] #folioRight .page {
 .ac-acts #abSubmit,
 .ac-acts #wfStart,
 .ac-acts #stkLogin,
+.ac-acts #zlibLogin,
 .rec-btn.prim,
 .lm-b.prim,
 .ce-b.primary {
@@ -1333,6 +1386,7 @@ body[data-split="dual"] #folioRight .page {
 .ac-acts #abSubmit:hover,
 .ac-acts #wfStart:hover,
 .ac-acts #stkLogin:hover,
+.ac-acts #zlibLogin:hover,
 .rec-btn.prim:hover,
 .lm-b.prim:hover,
 .ce-b.primary:hover {
@@ -1493,4 +1547,241 @@ body[data-split="dual"] #folioRight .page {
 .so-go {
     margin-left: auto;
     color: var(--ink-primary);
+}
+
+/* ==========================================================================
+   Z-Library 登录弹窗进阶区 & 「精校源 Pro Max」选源/Top 2 卡片（原生羊皮卷风）
+   ========================================================================== */
+.zlib-adv {
+    border: 1px solid var(--rule-outer);
+    border-radius: var(--r-input);
+    background: var(--vellum-well);
+    padding: 8px 11px;
+}
+
+.zlib-adv > summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    user-select: none;
+}
+
+.zlib-adv > summary::-webkit-details-marker {
+    display: none;
+}
+
+.zlib-adv-body {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.zlib-inline-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.zlib-inline-row .stk-in {
+    flex: 1;
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+}
+
+.zlib-domain-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.zlib-domain-chip {
+    border: 1px solid var(--rule-strong);
+    background: var(--vellum-sheet);
+    color: var(--ink-primary);
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: var(--r-pill);
+    cursor: pointer;
+}
+
+.zlib-domain-chip:hover {
+    background: var(--vellum-focus);
+    border-color: var(--brass-gold);
+}
+
+/* 选源弹窗（#jxModal）中的 Pro Max 首选卡与 Top 2 精选列表 */
+#jxModal .ac-card {
+    width: min(500px, 94vw);
+}
+
+.jx-step-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+
+.jx-step-panel > .ac-btn {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 11px 15px;
+    text-align: left;
+}
+
+.ac-btn.jx-promax-btn {
+    border-color: #8E6E3E;
+    background: linear-gradient(180deg, #DCC9A6 0%, #CAB185 100%);
+    box-shadow: inset 0 1px 0 rgba(250, 241, 224, 0.55);
+}
+
+.ac-btn.jx-promax-btn:hover {
+    background: linear-gradient(180deg, #E3D1B0 0%, #D1B98E 100%);
+    border-color: #6B4F28;
+}
+
+.jx-promax-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.jx-promax-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: var(--r-pill);
+    font-family: var(--font-display);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    background: linear-gradient(180deg, var(--seal-walnut-top) 0%, var(--seal-walnut-bot) 100%);
+    color: #EAD8B5;
+}
+
+.jx-top-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.jx-quota-pill {
+    font-size: 11.5px;
+    padding: 2px 9px;
+    border-radius: var(--r-pill);
+    background: var(--vellum-well);
+    border: 1px solid var(--rule-outer);
+    color: var(--ink-secondary);
+    white-space: nowrap;
+}
+
+.jx-zlib-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.jx-zlib-item {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    text-align: left;
+    border-radius: var(--r-box);
+    border: 1px solid var(--rule-strong);
+    background: linear-gradient(180deg, #D9C7A7 0%, #C9B38D 100%);
+    color: var(--ink-primary);
+    cursor: pointer;
+    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) ease;
+}
+
+.jx-zlib-item:hover {
+    background: linear-gradient(180deg, #E2D1B3 0%, #D3BE99 100%);
+    border-color: #6B4F28;
+    transform: translateY(-1px);
+}
+
+.jx-zlib-item-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.jx-zlib-item-title {
+    font-family: var(--font-editorial);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    line-height: 1.4;
+    word-break: break-word;
+}
+
+.jx-zlib-rank {
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: #7A5B2E;
+    margin-right: 5px;
+}
+
+.jx-zlib-ext-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.jx-zlib-ext {
+    font-family: var(--font-display);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(54, 37, 22, 0.14);
+    border: 1px solid rgba(92, 66, 36, 0.35);
+    color: var(--ink-primary);
+    text-transform: uppercase;
+}
+
+.jx-zlib-score {
+    font-size: 11px;
+    font-weight: 600;
+    color: #6B4F28;
+}
+
+.jx-zlib-meta {
+    font-size: 12px;
+    color: var(--ink-secondary);
+    line-height: 1.45;
+}
+
+.jx-zlib-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.jx-zlib-badge {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: var(--r-pill);
+    background: rgba(244, 234, 214, 0.65);
+    border: 1px solid rgba(138, 108, 63, 0.35);
+    color: #573F1E;
+}
+
+.jx-step-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 2px;
 }

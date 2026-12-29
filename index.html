@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title data-i18n="systemoebook · 电子书制作">systemoebook · 电子书制作</title>
-    <link href="parchment-tokens.css?v=1123205248" rel="stylesheet" />
-    <link href="parchment-components.css?v=1123205248" rel="stylesheet" />
-    <link href="parchment-pages.css?v=1123205248" rel="stylesheet" />
-    <script src="motion.js?v=1123205248"></script>
+    <link href="parchment-tokens.css?v=1229174340" rel="stylesheet" />
+    <link href="parchment-components.css?v=1229174340" rel="stylesheet" />
+    <link href="parchment-pages.css?v=1229174340" rel="stylesheet" />
+    <script src="motion.js?v=1229174340"></script>
 </head>
 <body data-split="single" data-background-mode="textured">
     <input id="localEpubFileInput" type="file" accept=".epub,.txt,.pdf,.mobi" multiple style="display:none;" />
@@ -67,6 +67,12 @@
                 <button class="top-link-btn proxy-switch" id="btnProxyToggle" type="button" role="switch" aria-checked="false" title="内置轻小说/书源代理节点开关">
                     <span class="proxy-dot" aria-hidden="true"></span>
                     <span id="proxyToggleLabel" data-i18n="nav.proxy">节点</span>
+                </button>
+                <span class="top-sep" aria-hidden="true"></span>
+
+                <button class="top-link-btn zlib-switch" id="btnZlibAuth" type="button" title="Z-Library 登录与配额状态">
+                    <span class="zlib-dot" aria-hidden="true"></span>
+                    <span id="zlibToggleLabel" data-i18n="nav.zlib">Z-Lib</span>
                 </button>
                 <span class="top-sep" aria-hidden="true"></span>
 
@@ -903,15 +909,41 @@
 
     <div class="ac-modal" id="jxModal">
         <div class="ac-card" role="dialog" aria-modal="true">
-            <div class="ac-title">选择下载源</div>
-            <div class="ac-sub" id="jxSub"></div>
-            <button class="ac-btn" id="jxYes" type="button">
-                <span class="ac-tx"><b>精校源（UU看书）</b><i>自动连节点 · 正文无广告</i></span>
-            </button>
-            <button class="ac-btn" id="jxNo" type="button">
-                <span class="ac-tx"><b>常规源（笔趣阁）</b><i>速度快 · 偶有尾注</i></span>
-            </button>
-            <button class="ac-cancel" id="jxCancel" type="button">取消</button>
+            <!-- 面板 1：选择下载源（内置精校源 Pro Max + UU看书 + 常规源） -->
+            <div class="jx-step-panel" id="jxStepSource">
+                <div class="ac-title" data-i18n="选择下载源">选择下载源</div>
+                <div class="ac-sub" id="jxSub"></div>
+                <button class="ac-btn jx-promax-btn" id="jxProMax" type="button" style="display:none;">
+                    <span class="ac-tx">
+                        <span class="jx-promax-head">
+                            <b data-i18n="精校源 Pro Max（Z-Library）">精校源 Pro Max（Z-Library）</b>
+                            <span class="jx-promax-pill">PRO MAX</span>
+                        </span>
+                        <i id="jxProMaxSub">正在读取配额…</i>
+                    </span>
+                </button>
+                <button class="ac-btn" id="jxYes" type="button">
+                    <span class="ac-tx"><b>精校源（UU看书）</b><i>自动连节点 · 正文无广告</i></span>
+                </button>
+                <button class="ac-btn" id="jxNo" type="button">
+                    <span class="ac-tx"><b>常规源（笔趣阁）</b><i>速度快 · 偶有尾注</i></span>
+                </button>
+                <button class="ac-cancel" id="jxCancel" type="button">取消</button>
+            </div>
+
+            <!-- 面板 2：精校源 Pro Max · 筛选后质量最高 Top 2 供二选一 -->
+            <div class="jx-step-panel" id="jxStepZlibTop" style="display:none;">
+                <div class="jx-top-head">
+                    <div class="ac-title" data-i18n="精校源 Pro Max · 精选 2 册">精校源 Pro Max · 精选 2 册</div>
+                    <span class="jx-quota-pill" id="jxZlibQuotaPill" style="display:none;"></span>
+                </div>
+                <div class="ac-sub" id="jxZlibSub"></div>
+                <div class="jx-zlib-list" id="jxZlibList"></div>
+                <div class="jx-step-foot">
+                    <button class="btn-linen" id="jxZlibBack" type="button" data-i18n="← 返回选源">← 返回选源</button>
+                    <button class="ac-cancel" id="jxZlibCancel" type="button" data-i18n="取消">取消</button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -1074,6 +1106,45 @@
         </div>
     </div>
 
+    <div class="ac-modal" id="zlibAuthModal">
+        <div class="ac-card" role="dialog" aria-modal="true">
+            <div class="ac-title" data-i18n="Z-Library 登录">Z-Library 登录</div>
+            <div class="stk-st" id="zlibChip"><span id="zlibChipText">检查中…</span></div>
+            <div class="stk-row">
+                <label for="zlibEmail" data-i18n="Z-Library 邮箱">Z-Library 邮箱</label>
+                <input class="stk-in" id="zlibEmail" type="text" autocomplete="off" placeholder="reader@example.com" />
+            </div>
+            <div class="stk-row">
+                <label for="zlibPwd" data-i18n="密码（不保存明文，仅保留会话）">密码（不保存明文，仅保留会话）</label>
+                <input class="stk-in" id="zlibPwd" type="password" autocomplete="off" placeholder="Z-Library 密码" data-i18n-ph="Z-Library 密码" />
+            </div>
+            <details class="zlib-adv" id="zlibAdvDetails">
+                <summary><span aria-hidden="true">▸</span><span data-i18n="镜像与 Cookie 进阶选项">镜像与 Cookie 进阶选项</span></summary>
+                <div class="zlib-adv-body">
+                    <div class="stk-row">
+                        <label for="zlibDomain" data-i18n="镜像域名">镜像域名</label>
+                        <div class="zlib-inline-row">
+                            <input class="stk-in" id="zlibDomain" type="text" autocomplete="off" placeholder="https://z-lib.gd" />
+                            <button class="btn-linen" id="zlibDoctorBtn" type="button" data-i18n="检测可用域名">检测可用域名</button>
+                        </div>
+                    </div>
+                    <div class="zlib-domain-chips" id="zlibDomainChips" style="display:none;"></div>
+                    <div>
+                        <button class="btn-linen" id="zlibCookieBtn" type="button" data-i18n="导入 Cookie 文件登录">导入 Cookie 文件登录</button>
+                    </div>
+                </div>
+            </details>
+            <div class="vellum-callout" data-i18n="提示：登录成功后会话会持久保留在本机，下次打开 EasyPub 自动保持登录；若国内网络直连受阻，可先点亮顶栏「节点」后再登录。">提示：登录成功后会话会持久保留在本机，下次打开 EasyPub 自动保持登录；若国内网络直连受阻，可先点亮顶栏「节点」后再登录。</div>
+            <div class="stk-log" id="zlibLog"></div>
+            <div class="stk-tip" id="zlibTip"></div>
+            <div class="ac-acts">
+                <button class="ac-btn" id="zlibLogout" type="button" style="margin-right:auto;" data-i18n="退出登录">退出登录</button>
+                <button class="ac-btn" id="zlibCancel" type="button" data-i18n="关闭">关闭</button>
+                <button class="ac-btn" id="zlibLogin" type="button" data-i18n="登录">登录</button>
+            </div>
+        </div>
+    </div>
+
     <div class="ac-modal" id="abAuthModal">
         <div class="ac-card" role="dialog" aria-modal="true">
             <div class="ac-title" data-i18n="百度网盘授权">百度网盘授权</div>
@@ -1126,7 +1197,7 @@
         </div>
     </div>
 
-    <script src="folio-bridge.js?v=1123205248"></script>
+    <script src="folio-bridge.js?v=1229174340"></script>
 <script>
     // ★ i18n 取词函数。中文模式下原样返回 key，所以包裹是安全无副作用的。
     // 注意：必须在调用时才查 window.__i18n —— i18n.js 是 defer 加载的，
@@ -1421,6 +1492,13 @@
               setDnStatus(String(p.text || ''), 'searching');
               continue;
             }
+            if (p.unit === '%') {
+              var pctVal = Math.max(0, Math.min(100, Math.round(Number(p.done) || 0)));
+              dnSetBar(pctVal, 100, p.source || '');
+              setDnStatus((p.source ? (p.source + ' · ') : '正在处理 · ') + pctVal + '%', 'searching');
+              continue;
+            }
+            dnSetBar(p.done || 0, p.total || 0, p.source || '');
             setDnStatus('正在下载 ' + (p.done || 0) + ' / ' + (p.total || 0) + ' 章'
               + (p.source ? ' · ' + p.source : '')
               + (p.failed ? ' · 失败 ' + p.failed : ''), 'searching');
@@ -1474,10 +1552,10 @@
             }
 
             // 下载完成后：把文件路径塞到 "书籍信息" 页 + 自动跳转
-            function jumpToBookPageWithFile(filePath, prefilledAuthor) {
-                // 调用现有的 setFile(filePath, prefilledAuthor) 加载文件 + 用户输入的作者
+            function jumpToBookPageWithFile(filePath, prefilledAuthor, opts) {
+                // 调用现有的 setFile(filePath, prefilledAuthor, opts) 加载文件 + 作者 + 可选预装分章与封面
                 if (typeof setFile === 'function') {
-                    setFile(filePath, prefilledAuthor);
+                    setFile(filePath, prefilledAuthor, opts || null);
                 } else {
                     console.warn('setFile 函数不可用');
                 }
@@ -1558,28 +1636,34 @@
                     //   选完再发起第二趟：选精校源 → 默认链路（UU 优先）；
                     //                    选普通源 → ordinaryFirst（笔趣阁排最前）。
                     // ★ 取消 = 什么都不下（不会静默开下，避免用户以为没选就开始下载）。
-                    let result = await window.electronAPI.downloadNovel(
-                        _norm, { pickLightNovel: true, askJingxiao: true });
-                    if (result && result.needJingxiao) {
-                        setDnStatus(T('精校源（UU看書）有这本书 —— 请选择用哪条源下载…'), 'searching');
-                        const _jxChoice = await window.askJingxiaoDialog(result);
-                        if (_jxChoice === 'cancel') {
-                            dnEndBar(false);
-                            setDnLoading(false);
-                            setDnStatus(T('已取消下载'), 'warn');
-                            try { window.electronAPI.clearDownloadDir && window.electronAPI.clearDownloadDir(); } catch (e) {}
-                            return;
-                        }
-                        if (_jxChoice === 'jx') {
-                            setDnStatus(T('走精校源（UU看书）：速度较慢，会多次失败重试，请耐心等待…'), 'searching');
-                        } else {
-                            setDnStatus(T('走普通源（笔趣阁）…'), 'searching');
-                        }
+                    let result;
+                    if (typeof window.resolveDownloadWithZlib === 'function') {
+                        result = await window.resolveDownloadWithZlib(_norm, function (msg, level) {
+                            setDnStatus(msg, level || 'searching');
+                        });
+                    } else {
                         result = await window.electronAPI.downloadNovel(
-                            _norm,
-                            _jxChoice === 'jx'
-                                ? { pickLightNovel: true }
-                                : { pickLightNovel: true, ordinaryFirst: true });
+                            _norm, { pickLightNovel: true, askJingxiao: true });
+                        if (result && result.needJingxiao) {
+                            setDnStatus(T('精校源（UU看書）有这本书 —— 请选择用哪条源下载…'), 'searching');
+                            const _jxChoice = await window.askJingxiaoDialog(result);
+                            if (_jxChoice === 'cancel') {
+                                result = { cancelled: true };
+                            } else {
+                                result = await window.electronAPI.downloadNovel(
+                                    _norm,
+                                    _jxChoice === 'jx'
+                                        ? { pickLightNovel: true }
+                                        : { pickLightNovel: true, ordinaryFirst: true });
+                            }
+                        }
+                    }
+                    if (result && result.cancelled) {
+                        dnEndBar(false);
+                        setDnLoading(false);
+                        setDnStatus(T('已取消下载'), 'warn');
+                        try { window.electronAPI.clearDownloadDir && window.electronAPI.clearDownloadDir(); } catch (e) {}
+                        return;
                     }
                     console.log('下载结果:', result);
 
@@ -1638,24 +1722,26 @@
                     }
 
                     if (result.success && result.filePath) {
-                        setDnStatus(T('下载完成：') + (result.fileName || T('已保存')) + T(' · 正在跳转…'), 'success');
+                        const unpackHint = (result.fromZlib && result.unpackedFromEpub)
+                            ? (T('精校源 Pro Max 拆解完成：') + (result.fileName || T('已保存'))
+                                + (result.chapterCount ? ('（' + result.chapterCount + T(' 章）') ) : '')
+                                + T(' · 正在跳转制作页…'))
+                            : (T('下载完成：') + (result.fileName || T('已保存')) + T(' · 正在跳转…'));
+                        setDnStatus(unpackHint, 'success');
                         // 1.5 秒后跳到书籍信息页（带下载的文件）
-                        // ★★★ 同时把用户输入的作者拆出来，传给书籍信息页，自动填入作者框（跳过 AI 作者搜索）★★★
+                        // ★★★ 同时把用户输入的作者（或精校源提取出的作者）传给书籍信息页 ★★★
                         const inputVal = dnInput.value.trim();
                         let dnAuthor = '';
                         if (inputVal.includes('@')) {
                             const atIdx = inputVal.indexOf('@');
                             dnAuthor = inputVal.slice(atIdx + 1).trim();
                         }
-                        // ★ 2026-09-29 修两个 bug：
-
-                        //   ① 输入框**立刻**清空。原来在 1.5s 的 setTimeout 里清，
-
-                        //     setFile 一抛错就轮不到它 → 用户看到“输入栏还锁着旧书名”。
-
-                        //   ② 跳转做成**可取消**：1.5s 内用户自己切了页就不拽走他；
-
-                        //     并且 setFile 单独 try，保证不会阻断后续跳转。
+                        if (!dnAuthor && result.author) dnAuthor = String(result.author).trim();
+                        const dnPresetOpts = result.fromZlib ? {
+                            title: result.title || '',
+                            presetChapters: Array.isArray(result.chapters) ? result.chapters : [],
+                            coverDataUri: result.coverDataUri || ''
+                        } : null;
 
                         dnInput.value = '';
 
@@ -1677,7 +1763,7 @@
 
                             }
 
-                            try { jumpToBookPageWithFile(result.filePath, dnAuthor); }
+                            try { jumpToBookPageWithFile(result.filePath, dnAuthor, dnPresetOpts); }
 
                             catch (err) { console.error('跳转失败:', err); }
 
@@ -1814,29 +1900,35 @@
 
                 try {
                     // ============================================================
-                    // 步骤 1：下载（含 UU 精校源 / 笔趣阁 / 轻小说 自动节点联动）
+                    // 步骤 1：下载（含 精校源 Pro Max / UU 精校源 / 笔趣阁 / 轻小说 自动联动）
                     // ============================================================
                     setStatus(T('[1/5] 正在查询书源并下载小说...'), 'searching');
-                    let dlResult = await window.electronAPI.downloadNovel(
-                        _normAuto, { pickLightNovel: true, askJingxiao: true });
-                    if (dlResult && dlResult.needJingxiao) {
-                        setStatus(T('精校源（UU看书）有这本书 —— 请选择用哪条源下载…'), 'searching');
-                        const _autoJx = await window.askJingxiaoDialog(dlResult);
-                        if (_autoJx === 'cancel') {
-                            setStatus(T('已取消'), 'warn');
-                            try { window.electronAPI.clearDownloadDir && window.electronAPI.clearDownloadDir(); } catch (e) {}
-                            return;
-                        }
-                        if (_autoJx === 'jx') {
-                            setStatus(T('[1/5] 走精校源（UU看书）下载中…'), 'searching');
-                        } else {
-                            setStatus(T('[1/5] 走普通源（笔趣阁）下载中…'), 'searching');
-                        }
+                    let dlResult;
+                    if (typeof window.resolveDownloadWithZlib === 'function') {
+                        dlResult = await window.resolveDownloadWithZlib(_normAuto, function (msg, level) {
+                            setStatus('[1/5] ' + msg, level || 'searching');
+                        });
+                    } else {
                         dlResult = await window.electronAPI.downloadNovel(
-                            _normAuto,
-                            _autoJx === 'jx'
-                                ? { pickLightNovel: true }
-                                : { pickLightNovel: true, ordinaryFirst: true });
+                            _normAuto, { pickLightNovel: true, askJingxiao: true });
+                        if (dlResult && dlResult.needJingxiao) {
+                            setStatus(T('精校源（UU看书）有这本书 —— 请选择用哪条源下载…'), 'searching');
+                            const _autoJx = await window.askJingxiaoDialog(dlResult);
+                            if (_autoJx === 'cancel') {
+                                dlResult = { cancelled: true };
+                            } else {
+                                dlResult = await window.electronAPI.downloadNovel(
+                                    _normAuto,
+                                    _autoJx === 'jx'
+                                        ? { pickLightNovel: true }
+                                        : { pickLightNovel: true, ordinaryFirst: true });
+                            }
+                        }
+                    }
+                    if (dlResult && dlResult.cancelled) {
+                        setStatus(T('已取消'), 'warn');
+                        try { window.electronAPI.clearDownloadDir && window.electronAPI.clearDownloadDir(); } catch (e) {}
+                        return;
                     }
                     if (dlResult && dlResult.needPick && dlResult.novelId) {
                         setStatus(T('这是轻小说 —— 已为你打开选书窗：') + (dlResult.title || dlResult.novelId), 'searching');
@@ -1884,11 +1976,17 @@
                         const atIdx = _normAuto.indexOf('@');
                         autoAuthor = _normAuto.slice(atIdx + 1).trim();
                     }
+                    if (!autoAuthor && dlResult.author) autoAuthor = String(dlResult.author).trim();
+                    const autoPresetOpts = dlResult.fromZlib ? {
+                        title: dlResult.title || '',
+                        presetChapters: Array.isArray(dlResult.chapters) ? dlResult.chapters : [],
+                        coverDataUri: dlResult.coverDataUri || ''
+                    } : null;
                     document.querySelector('.nav-item[data-page="page-books"]')?.click();
                     await new Promise(r => setTimeout(r, 800));
                     if (typeof window.setFile === 'function') {
                         try {
-                            window.setFile(dlResult.filePath, autoAuthor);
+                            window.setFile(dlResult.filePath, autoAuthor, autoPresetOpts);
                             console.log('[AutoMode] setFile ok, prefilledAuthor=', autoAuthor, 'currentFilePath=', window.currentFilePath);
                         } catch (e) {
                             console.log('[AutoMode] setFile THROW:', e.message);
@@ -1898,31 +1996,37 @@
                     }
 
                     // ============================================================
-                    // 步骤 2：在「II · 制作」页 (#page-books) 内展开分章 + 点击 #btnPreviewChapters
+                    // 步骤 2：在「II · 制作」页 (#page-books) 内分章（若原 EPUB 已带精确分章则直接复用）
                     // ============================================================
                     document.querySelector('.nav-item[data-page="page-books"]')?.click();
                     await waitForPage('page-books', 3000);
-                    await pauseAfterStep(T('[2/5] 等待分章就绪'), 400);
-                    setStatus(T('[2/5] 正在分章（可能需要 30s+）...'), 'searching');
-                    console.log('[AutoMode] step2 clicking #btnPreviewChapters');
-                    const prevBtn = document.getElementById('btnPreviewChapters');
-                    if (!prevBtn) {
-                        setStatus(T('[2/5] 找不到 #btnPreviewChapters'), 'error');
-                        return;
-                    }
-                    prevBtn.click();
-                    const step2Ok = await waitFor(() => {
-                        const len = (window.cachedChapters || []).length;
-                        if (len <= 0) return false;
-                        return window.__previewDone === true;
-                    }, 90000, 500);
-                    if (step2Ok) {
-                        const len = (window.cachedChapters || []).length;
-                        setStatus(T('[2/5] 分章完成，共 ') + len + T(' 章'), 'success');
+                    if (window.__presetChaptersForPath === dlResult.filePath && (window.cachedChapters || []).length > 0) {
+                        const preLen = (window.cachedChapters || []).length;
+                        setStatus(T('[2/5] ') + T('已提取原书精确分章，共 ') + preLen + T(' 章'), 'success');
+                        await pauseAfterStep(T('[2/5] 精确分章就绪'), 600);
                     } else {
-                        setStatus(T('[2/5] 分章超时或无结果，尝试继续'), 'warn');
+                        await pauseAfterStep(T('[2/5] 等待分章就绪'), 400);
+                        setStatus(T('[2/5] 正在分章（可能需要 30s+）...'), 'searching');
+                        console.log('[AutoMode] step2 clicking #btnPreviewChapters');
+                        const prevBtn = document.getElementById('btnPreviewChapters');
+                        if (!prevBtn) {
+                            setStatus(T('[2/5] 找不到 #btnPreviewChapters'), 'error');
+                            return;
+                        }
+                        prevBtn.click();
+                        const step2Ok = await waitFor(() => {
+                            const len = (window.cachedChapters || []).length;
+                            if (len <= 0) return false;
+                            return window.__previewDone === true;
+                        }, 90000, 500);
+                        if (step2Ok) {
+                            const len = (window.cachedChapters || []).length;
+                            setStatus(T('[2/5] 分章完成，共 ') + len + T(' 章'), 'success');
+                        } else {
+                            setStatus(T('[2/5] 分章超时或无结果，尝试继续'), 'warn');
+                        }
+                        await pauseAfterStep(T('[2/5] 分章完成后等待'), 1200);
                     }
-                    await pauseAfterStep(T('[2/5] 分章完成后等待'), 1200);
 
                     // 等待作者信息（最多 8 秒）
                     setStatus(T('等待作者信息（最多 8 秒）...'), 'searching');
@@ -1932,28 +2036,30 @@
                     }, 8000, 200);
                     await pauseAfterStep(T('作者信息就绪'), 600);
 
-                    // 步骤 3：在「II · 制作」页内点击 #btnSearchCover
-                    setStatus(T('[3/5] 正在搜索封面...'), 'searching');
-                    console.log('[AutoMode] step3 clicking #btnSearchCover');
-                    const coverBtn = document.getElementById('btnSearchCover');
-                    if (!coverBtn) {
-                        setStatus(T('[3/5] 找不到 #btnSearchCover'), 'error');
-                        return;
-                    }
-                    coverBtn.click();
-                    // ★★★ 语言无关完成判定：等 window.__coverSearchDone === true ★★★
-                    //  只有真超时（90s）才放弃等待；无论封面找没找到（成功/失败/异常），
-                    //  都在封面 handler 的 finally 里置位，绝不阻塞第 4 步转换。
-                    const step3Done = await waitFor(() => window.__coverSearchDone === true, 90000, 400);
-                    if (step3Done && window.coverImagePath) {
-                        setStatus(T('[3/5] 封面已找到'), 'success');
-                    } else if (step3Done) {
-                        setStatus(T('[3/5] 未找到封面，立即继续（无封面模式）'), 'warn');
+                    // 步骤 3：封面（若原 EPUB 已提取高清原封则直接沿用，否则联网搜封面）
+                    if (window.coverImagePath) {
+                        setStatus(T('[3/5] ') + T('已采用原书高清封面'), 'success');
+                        await pauseAfterStep(T('[3/5] 封面就绪'), 600);
                     } else {
-                        setStatus(T('[3/5] 封面搜索超时，立即继续（无封面模式）'), 'warn');
+                        setStatus(T('[3/5] 正在搜索封面...'), 'searching');
+                        console.log('[AutoMode] step3 clicking #btnSearchCover');
+                        const coverBtn = document.getElementById('btnSearchCover');
+                        if (!coverBtn) {
+                            setStatus(T('[3/5] 找不到 #btnSearchCover'), 'error');
+                            return;
+                        }
+                        coverBtn.click();
+                        // ★★★ 语言无关完成判定：等 window.__coverSearchDone === true ★★★
+                        const step3Done = await waitFor(() => window.__coverSearchDone === true, 90000, 400);
+                        if (step3Done && window.coverImagePath) {
+                            setStatus(T('[3/5] 封面已找到'), 'success');
+                        } else if (step3Done) {
+                            setStatus(T('[3/5] 未找到封面，立即继续（无封面模式）'), 'warn');
+                        } else {
+                            setStatus(T('[3/5] 封面搜索超时，立即继续（无封面模式）'), 'warn');
+                        }
+                        await pauseAfterStep(T('[3/5] 封面完成，跳转'), 1000);
                     }
-                    // ★★★ 不管哪种情况都进入下一步（不 return）→ 步骤 4 转换 + 步骤 5 上传 ★★★
-                    await pauseAfterStep(T('[3/5] 封面完成，跳转'), 1000);
 
                     // ============================================================
                     // 步骤 4：跳回"书籍信息"页 + 真实点击 #convertBtn
@@ -2249,29 +2355,37 @@
                     // ============================================================
                     // 步骤 1/4：在「II · 制作」页内分章 —— 真实点击 #btnPreviewChapters
                     // ============================================================
+                    // 步骤 1/4：在「II · 制作」页内分章（若原 EPUB 已带精确分章则直接复用）
+                    // ============================================================
                     document.querySelector('.nav-item[data-page="page-books"]')?.click();
                     await waitForPage('page-books', 3000);
-                    await pauseAfterStep(T('[1/4] 等待分章就绪'), 400);
-                    setStatus(T('[1/4] 正在分章（可能需要 30s+）...'), 'searching');
-                    console.log('[AutoFromTxt] step1 clicking #btnPreviewChapters');
-                    const prevBtn = document.getElementById('btnPreviewChapters');
-                    if (!prevBtn) {
-                        setStatus(T('[1/4] 找不到 #btnPreviewChapters'), 'error');
-                        return;
-                    }
-                    prevBtn.click();
-                    const step1Ok = await waitFor(() => {
-                        const len = (window.cachedChapters || []).length;
-                        if (len <= 0) return false;
-                        return window.__previewDone === true;
-                    }, 90000, 500);
-                    if (step1Ok) {
-                        const len = (window.cachedChapters || []).length;
-                        setStatus(T('[1/4] 分章完成，共 ') + len + T(' 章'), 'success');
+                    if (window.__presetChaptersForPath === window.currentFilePath && (window.cachedChapters || []).length > 0) {
+                        const preLen1 = (window.cachedChapters || []).length;
+                        setStatus('[1/4] ' + T('已提取原书精确分章，共 ') + preLen1 + T(' 章'), 'success');
+                        await pauseAfterStep(T('[1/4] 精确分章就绪'), 600);
                     } else {
-                        setStatus(T('[1/4] 分章超时或无结果，尝试继续'), 'warn');
+                        await pauseAfterStep(T('[1/4] 等待分章就绪'), 400);
+                        setStatus(T('[1/4] 正在分章（可能需要 30s+）...'), 'searching');
+                        console.log('[AutoFromTxt] step1 clicking #btnPreviewChapters');
+                        const prevBtn = document.getElementById('btnPreviewChapters');
+                        if (!prevBtn) {
+                            setStatus(T('[1/4] 找不到 #btnPreviewChapters'), 'error');
+                            return;
+                        }
+                        prevBtn.click();
+                        const step1Ok = await waitFor(() => {
+                            const len = (window.cachedChapters || []).length;
+                            if (len <= 0) return false;
+                            return window.__previewDone === true;
+                        }, 90000, 500);
+                        if (step1Ok) {
+                            const len = (window.cachedChapters || []).length;
+                            setStatus(T('[1/4] 分章完成，共 ') + len + T(' 章'), 'success');
+                        } else {
+                            setStatus(T('[1/4] 分章超时或无结果，尝试继续'), 'warn');
+                        }
+                        await pauseAfterStep(T('[1/4] 分章完成后等待'), 1200);
                     }
-                    await pauseAfterStep(T('[1/4] 分章完成后等待'), 1200);
 
                     // 等待作者信息（最多 8 秒）
                     setStatus(T('等待作者信息（最多 8 秒）...'), 'searching');
@@ -2282,27 +2396,32 @@
                     await pauseAfterStep(T('作者信息就绪'), 600);
 
                     // ============================================================
-                    // 步骤 2/4：搜封面 —— 真实点击 #btnSearchCover
+                    // 步骤 2/4：封面（若已有原书高清封面则直接沿用，否则联网搜封面）
                     // ============================================================
-                    setStatus(T('[2/4] 正在搜索封面...'), 'searching');
-                    console.log('[AutoFromTxt] step2 clicking #btnSearchCover');
-                    const coverBtn = document.getElementById('btnSearchCover');
-                    if (!coverBtn) {
-                        setStatus(T('[2/4] 找不到 #btnSearchCover'), 'error');
-                        return;
-                    }
-                    coverBtn.click();
-                    // 语言无关完成判定：等 window.__coverSearchDone === true
-                    // 无论封面找没找到，都在封面 handler 的 finally 里置位，不阻塞下一步
-                    const step2Done = await waitFor(() => window.__coverSearchDone === true, 90000, 400);
-                    if (step2Done && window.coverImagePath) {
-                        setStatus(T('[2/4] 封面已找到'), 'success');
-                    } else if (step2Done) {
-                        setStatus(T('[2/4] 未找到封面，立即继续（无封面模式）'), 'warn');
+                    if (window.coverImagePath) {
+                        setStatus('[2/4] ' + T('已采用原书高清封面'), 'success');
+                        await pauseAfterStep(T('[2/4] 封面就绪'), 600);
                     } else {
-                        setStatus(T('[2/4] 封面搜索超时，立即继续（无封面模式）'), 'warn');
+                        setStatus(T('[2/4] 正在搜索封面...'), 'searching');
+                        console.log('[AutoFromTxt] step2 clicking #btnSearchCover');
+                        const coverBtn = document.getElementById('btnSearchCover');
+                        if (!coverBtn) {
+                            setStatus(T('[2/4] 找不到 #btnSearchCover'), 'error');
+                            return;
+                        }
+                        coverBtn.click();
+                        // 语言无关完成判定：等 window.__coverSearchDone === true
+                        // 无论封面找没找到，都在封面 handler 的 finally 里置位，不阻塞下一步
+                        const step2Done = await waitFor(() => window.__coverSearchDone === true, 90000, 400);
+                        if (step2Done && window.coverImagePath) {
+                            setStatus(T('[2/4] 封面已找到'), 'success');
+                        } else if (step2Done) {
+                            setStatus(T('[2/4] 未找到封面，立即继续（无封面模式）'), 'warn');
+                        } else {
+                            setStatus(T('[2/4] 封面搜索超时，立即继续（无封面模式）'), 'warn');
+                        }
+                        await pauseAfterStep(T('[2/4] 封面完成，跳转'), 1000);
                     }
-                    await pauseAfterStep(T('[2/4] 封面完成，跳转'), 1000);
 
                     // ============================================================
                     // 步骤 3/4：转 EPUB —— 真实点击 #convertBtn
@@ -2577,53 +2696,341 @@
         })();
 
         // ================================================================
-        // ★★★ 2026-10-10（用户：「先走 uu，如果 uu 有就弹出弹窗提示是否要下载精校源，
-        //      并告诉他精校源爬取速度非常慢并且经过多次失败重试，且要挂 vpn」）★★★
-        //   精校源询问弹窗 —— 复用 #autoChoiceModal 那套 .ac-* 结构与样式（不新造视觉）。
-        //   window.askJingxiaoDialog(info) → Promise<'jx' | 'uu' | 'cancel'>
-        //     info = { title, chapters, source }（来自 novel_dl.py 的 {"needJingxiao":true}）
-        // ================================================================
+        // ★★★ 升级版「选择下载源」弹窗：精校源 Pro Max（Z-Library Top 2）+ 精校源（UU看书）+ 常规源（笔趣阁） ★★★
+        //   window.askJingxiaoDialog(info)
+        //   - 若无 zlibResult（纯老调用兼容）：返回 'jx' | 'pt' | 'cancel'
+        //   - 若带 richMode=true：返回 { choice: 'zlib'|'jx'|'pt'|'cancel', book?: TopBook }
         window.askJingxiaoDialog = function (info) {
             return new Promise(function (resolve) {
                 const m = document.getElementById('jxModal');
                 const info2 = info || {};
-                const title = info2.title || '';
+                const richMode = !!info2.richMode;
+                const queryRaw = String(info2.queryRaw || info2.title || '').trim();
+                const title = String(info2.title || '').trim();
                 const chapters = info2.chapters ? (String(info2.chapters) + T(' 章')) : '';
-                // 书名/章数一行 + 警告一行（警告用主题 --warn，样式见 dark.css 末尾 #jxModal 那两条）
+                let zlibRes = info2.zlibResult || null;
+                let zlibStatus = info2.zlibStatus || (zlibRes && zlibRes.status) || null;
+
+                const stepSource = document.getElementById('jxStepSource');
+                const stepZlib = document.getElementById('jxStepZlibTop');
                 const sub = document.getElementById('jxSub');
-                if (sub) {
-                    sub.innerHTML =
-                        '<span class="jx-book">《' + title + '》</span>'
-                        + (chapters ? '　·　' + chapters : '')
-                        + '<br>'
-                        + T('精校源（UU看書）已经找到这本书了。要不要用精校源下载？')
-                        + '<br><span class="jx-warn">' + T('精校源爬取速度非常慢，会经过多次失败重试；想快就选普通源（笔趣阁）。') + '</span>';
+                const proBtn = document.getElementById('jxProMax');
+                const proSub = document.getElementById('jxProMaxSub');
+                const y = document.getElementById('jxYes');
+                const n = document.getElementById('jxNo');
+                const c = document.getElementById('jxCancel');
+                const zList = document.getElementById('jxZlibList');
+                const zSub = document.getElementById('jxZlibSub');
+                const zQuotaPill = document.getElementById('jxZlibQuotaPill');
+                const zBack = document.getElementById('jxZlibBack');
+                const zCancel = document.getElementById('jxZlibCancel');
+
+                function safeText(v) {
+                    return String(v == null ? '' : v)
+                        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
                 }
-                if (!m) { resolve('pt'); return; }
+
+                function quotaText(st) {
+                    if (!st || !st.loggedIn) return '';
+                    if (st.quotaKnown && typeof st.dailyRemaining === 'number' && typeof st.dailyAllowed === 'number') {
+                        return '今日剩余 ' + st.dailyRemaining + ' / ' + st.dailyAllowed + ' 次';
+                    }
+                    if (st.quotaKnown && typeof st.dailyRemaining === 'number') {
+                        return '今日剩余 ' + st.dailyRemaining + ' 次';
+                    }
+                    return '';
+                }
+
+                function renderStepSource() {
+                    if (stepSource) stepSource.style.display = 'flex';
+                    if (stepZlib) stepZlib.style.display = 'none';
+
+                    const hasZlibHits = !!(zlibRes && zlibRes.ok && Array.isArray(zlibRes.picked) && zlibRes.picked.length > 0);
+                    const needLogin = !!(zlibStatus && zlibStatus.installed !== false && !zlibStatus.loggedIn) || !!(zlibRes && zlibRes.needLogin);
+                    const showProMax = hasZlibHits || needLogin;
+
+                    if (proBtn) {
+                        proBtn.style.display = showProMax ? 'flex' : 'none';
+                        if (proSub) {
+                            if (hasZlibHits) {
+                                const qStr = quotaText(zlibStatus);
+                                proSub.textContent = (qStr ? (qStr + ' · ') : '')
+                                    + '点此查看算法精选最高质量 ' + zlibRes.picked.length + ' 个版本（下载后自动重排）';
+                            } else if (needLogin) {
+                                proSub.textContent = '尚未登录 Z-Library · 点击前往登录并检索精校版';
+                            }
+                        }
+                    }
+
+                    if (sub) {
+                        if (hasZlibHits && !info2.uuHit) {
+                            sub.innerHTML =
+                                '<span class="jx-book">《' + safeText(title) + '》</span>'
+                                + '<br>精校源 Pro Max 已筛选出质量最高的 ' + zlibRes.picked.length + ' 个版本；也可改走常规网文源。';
+                        } else {
+                            sub.innerHTML =
+                                '<span class="jx-book">《' + safeText(title) + '》</span>'
+                                + (chapters ? '　·　' + safeText(chapters) : '')
+                                + '<br>'
+                                + T('精校源（UU看書）已经找到这本书了。要不要用精校源下载？')
+                                + '<br><span class="jx-warn">' + T('精校源爬取速度非常慢，会经过多次失败重试；想快就选普通源（笔趣阁）。') + '</span>';
+                        }
+                    }
+                }
+
+                function renderStepZlibTop() {
+                    const picks = (zlibRes && Array.isArray(zlibRes.picked)) ? zlibRes.picked.slice(0, 2) : [];
+                    if (stepSource) stepSource.style.display = 'none';
+                    if (stepZlib) stepZlib.style.display = 'flex';
+
+                    const qStr = quotaText(zlibStatus);
+                    if (zQuotaPill) {
+                        if (qStr) {
+                            zQuotaPill.textContent = qStr;
+                            zQuotaPill.style.display = 'inline-flex';
+                        } else {
+                            zQuotaPill.style.display = 'none';
+                        }
+                    }
+
+                    if (zSub) {
+                        const rawCnt = (zlibRes && zlibRes.totalRaw) ? ('已从 ' + zlibRes.totalRaw + ' 条候选中按权威度、精校基因、社区分与体积去重优选；') : '';
+                        zSub.textContent = rawCnt + '下载后会自动拆解并按 EasyPub 版式重排生成 EPUB。';
+                    }
+
+                    if (zList) {
+                        zList.innerHTML = '';
+                        const romans = ['I.', 'II.'];
+                        picks.forEach(function (bk, idx) {
+                            const card = document.createElement('button');
+                            card.type = 'button';
+                            card.className = 'jx-zlib-item';
+
+                            const top = document.createElement('div');
+                            top.className = 'jx-zlib-item-top';
+
+                            const tEl = document.createElement('div');
+                            tEl.className = 'jx-zlib-item-title';
+                            const rk = document.createElement('span');
+                            rk.className = 'jx-zlib-rank';
+                            rk.textContent = romans[idx] || ((idx + 1) + '.');
+                            tEl.appendChild(rk);
+                            tEl.appendChild(document.createTextNode(bk.name || bk.primaryTitle || title));
+
+                            const extGrp = document.createElement('div');
+                            extGrp.className = 'jx-zlib-ext-group';
+                            const extTag = document.createElement('span');
+                            extTag.className = 'jx-zlib-ext';
+                            extTag.textContent = String(bk.extension || 'epub').toUpperCase();
+                            extGrp.appendChild(extTag);
+                            if (typeof bk.score === 'number' && bk.score > 0) {
+                                const sc = document.createElement('span');
+                                sc.className = 'jx-zlib-score';
+                                sc.textContent = bk.score + '分';
+                                extGrp.appendChild(sc);
+                            }
+
+                            top.appendChild(tEl);
+                            top.appendChild(extGrp);
+                            card.appendChild(top);
+
+                            const metaParts = [];
+                            if (bk.authorText) metaParts.push(bk.authorText);
+                            if (bk.publisher) metaParts.push(bk.publisher);
+                            if (bk.year) metaParts.push(String(bk.year));
+                            if (bk.size) metaParts.push(bk.size);
+                            if (bk.quality > 0 || bk.rating > 0) {
+                                metaParts.push('质量 ' + (bk.quality || '-') + ' / 评分 ' + (bk.rating || '-'));
+                            }
+                            const metaEl = document.createElement('div');
+                            metaEl.className = 'jx-zlib-meta';
+                            metaEl.textContent = metaParts.join(' · ');
+                            card.appendChild(metaEl);
+
+                            if (Array.isArray(bk.badges) && bk.badges.length) {
+                                const bWrap = document.createElement('div');
+                                bWrap.className = 'jx-zlib-badges';
+                                bk.badges.forEach(function (bg) {
+                                    const sp = document.createElement('span');
+                                    sp.className = 'jx-zlib-badge';
+                                    sp.textContent = bg;
+                                    bWrap.appendChild(sp);
+                                });
+                                card.appendChild(bWrap);
+                            }
+
+                            card.onclick = function () {
+                                done(richMode ? { choice: 'zlib', book: bk } : 'cancel');
+                            };
+                            zList.appendChild(card);
+                        });
+                    }
+                }
+
+                if (!m) { resolve(richMode ? { choice: 'pt' } : 'pt'); return; }
+                let closed = false;
+                let busy = false;
+                renderStepSource();
+                if (proBtn) proBtn.disabled = false;
                 m.style.display = 'flex';
                 m.style.visibility = 'visible';
                 m.style.pointerEvents = 'auto';
+
                 function done(v) {
+                    if (closed) return;
+                    closed = true;
                     m.style.display = 'none';
                     m.style.visibility = 'hidden';
                     m.style.pointerEvents = 'none';
-                    ['jxYes', 'jxNo', 'jxCancel'].forEach(function (id) {
+                    if (proBtn) proBtn.disabled = false;
+                    if (zList) zList.innerHTML = '';
+                    ['jxProMax', 'jxYes', 'jxNo', 'jxCancel', 'jxZlibBack', 'jxZlibCancel'].forEach(function (id) {
                         const b = document.getElementById(id);
                         if (b) b.onclick = null;
                     });
                     resolve(v);
                 }
-                const y = document.getElementById('jxYes');
-                const n = document.getElementById('jxNo');
-                const c = document.getElementById('jxCancel');
-                if (y) y.onclick = function () { done('jx'); };
-                if (n) n.onclick = function () { done('pt'); };
-                if (c) c.onclick = function () { done('cancel'); };
-                if (window.showToast) {
-                    window.showToast(T('精校源（UU看書）有这本书 —— 请选择走精校源还是普通源'),
-                        'info', 6000);
+
+                if (proBtn) {
+                    proBtn.onclick = async function () {
+                        if (closed || busy) return;
+                        const hasHits = !!(zlibRes && zlibRes.ok && Array.isArray(zlibRes.picked) && zlibRes.picked.length > 0);
+                        if (hasHits) {
+                            renderStepZlibTop();
+                            return;
+                        }
+                        // 未登录 → 打开居中登录弹窗，登录成功后立即重查一次 Top 2
+                        if (typeof window.__zlibOpenAuth === 'function') {
+                            busy = true;
+                            proBtn.disabled = true;
+                            m.style.display = 'none';
+                            let okLogin = false;
+                            try {
+                                okLogin = await window.__zlibOpenAuth();
+                            } finally {
+                                busy = false;
+                            }
+                            if (closed) return;
+                            m.style.display = 'flex';
+                            m.style.visibility = 'visible';
+                            m.style.pointerEvents = 'auto';
+                            if (okLogin && window.electronAPI && window.electronAPI.zlib && queryRaw) {
+                                busy = true;
+                                proBtn.disabled = true;
+                                if (proSub) proSub.textContent = T('正在检索精校源 Pro Max…');
+                                try {
+                                    zlibRes = await window.electronAPI.zlib.searchTop(queryRaw, { limit: 2, forceStatus: true });
+                                    if (closed) return;
+                                    zlibStatus = (zlibRes && zlibRes.status) || zlibStatus;
+                                    if (zlibRes && zlibRes.ok && zlibRes.picked && zlibRes.picked.length > 0) {
+                                        renderStepZlibTop();
+                                        return;
+                                    } else {
+                                        if (proSub) proSub.textContent = 'Z-Library 未匹配到该书的精校版，请改选下方其他书源';
+                                    }
+                                } catch (e) {
+                                    if (!closed && proSub) proSub.textContent = '检索失败：' + (e && e.message || e);
+                                } finally {
+                                    busy = false;
+                                    if (!closed && proBtn) proBtn.disabled = false;
+                                }
+                            } else {
+                                if (proBtn) proBtn.disabled = false;
+                                renderStepSource();
+                            }
+                        }
+                    };
                 }
+                if (y) y.onclick = function () { done(richMode ? { choice: 'jx' } : 'jx'); };
+                if (n) n.onclick = function () { done(richMode ? { choice: 'pt' } : 'pt'); };
+                if (c) c.onclick = function () { done(richMode ? { choice: 'cancel' } : 'cancel'); };
+                if (zBack) zBack.onclick = function () { renderStepSource(); };
+                if (zCancel) zCancel.onclick = function () { done(richMode ? { choice: 'cancel' } : 'cancel'); };
             });
+        };
+
+        // ★★★ 统一下载调度：精校源 Pro Max（Z-Library Top 2 + 拆解重排）与原网文/轻小说源无缝融合 ★★★
+        window.resolveDownloadWithZlib = async function (normQuery, onStatus) {
+            const report = typeof onStatus === 'function' ? onStatus : function () {};
+            const sepIdx = normQuery.indexOf('@');
+            const queryTitle = (sepIdx >= 0 ? normQuery.slice(0, sepIdx) : normQuery).trim();
+            const queryAuthor = (sepIdx >= 0 ? normQuery.slice(sepIdx + 1) : '').trim();
+
+            async function runZlibPicked(book) {
+                report(T('正在从精校源 Pro Max 下载并拆解重排…'), 'searching');
+                return await window.electronAPI.zlib.downloadAndUnpack({
+                    book: book,
+                    queryTitle: queryTitle,
+                    queryAuthor: queryAuthor
+                });
+            }
+
+            // 1. 先检查并秒查精校源 Pro Max（已登录约 1~2 秒，未登录秒返不耽误网文）
+            let zlibRes = null;
+            let zlibStatus = null;
+            if (window.electronAPI && window.electronAPI.zlib && window.electronAPI.zlib.searchTop) {
+                try {
+                    zlibStatus = await window.electronAPI.zlib.status();
+                    if (zlibStatus && zlibStatus.installed && zlibStatus.loggedIn) {
+                        report(T('正在检索精校源 Pro Max…'), 'searching');
+                        zlibRes = await window.electronAPI.zlib.searchTop(normQuery, { limit: 2 });
+                        if (zlibRes && zlibRes.status) zlibStatus = zlibRes.status;
+                    }
+                } catch (e) {
+                    console.warn('[zlib] searchTop 异常，继续走常规书源:', e);
+                }
+            }
+
+            // 2. Z-Library 命中 Top 2 → 立刻弹出选源窗（首项即为精校源 Pro Max + 剩余配额）
+            if (zlibRes && zlibRes.ok && Array.isArray(zlibRes.picked) && zlibRes.picked.length > 0) {
+                report('已找到精校源 Pro Max 候选 —— 请选择下载源…', 'searching');
+                const picked = await window.askJingxiaoDialog({
+                    richMode: true,
+                    uuHit: false,
+                    queryRaw: normQuery,
+                    title: queryTitle,
+                    zlibResult: zlibRes,
+                    zlibStatus: zlibStatus
+                });
+                if (!picked || picked.choice === 'cancel') return { cancelled: true };
+                if (picked.choice === 'zlib' && picked.book) {
+                    return await runZlibPicked(picked.book);
+                }
+                if (picked.choice === 'jx') {
+                    report(T('走精校源（UU看书）：速度较慢，会多次失败重试，请耐心等待…'), 'searching');
+                    return await window.electronAPI.downloadNovel(normQuery, { pickLightNovel: true });
+                }
+                report(T('走普通源（笔趣阁）…'), 'searching');
+                return await window.electronAPI.downloadNovel(normQuery, { pickLightNovel: true, ordinaryFirst: true });
+            }
+
+            // 3. Z-Library 未登录或未命中 → 无缝回落原有网文 / 轻小说链路
+            report(T('正在查询书源并下载…（长书要几分钟，进度就写在这行）'), 'searching');
+            let res = await window.electronAPI.downloadNovel(normQuery, { pickLightNovel: true, askJingxiao: true });
+            if (res && res.needJingxiao) {
+                report(T('精校源（UU看書）有这本书 —— 请选择用哪条源下载…'), 'searching');
+                const picked2 = await window.askJingxiaoDialog({
+                    richMode: true,
+                    uuHit: true,
+                    queryRaw: normQuery,
+                    title: res.title || queryTitle,
+                    chapters: res.chapters || 0,
+                    source: res.source,
+                    zlibResult: zlibRes,
+                    zlibStatus: zlibStatus
+                });
+                if (!picked2 || picked2.choice === 'cancel') return { cancelled: true };
+                if (picked2.choice === 'zlib' && picked2.book) {
+                    return await runZlibPicked(picked2.book);
+                }
+                if (picked2.choice === 'jx') {
+                    report(T('走精校源（UU看书）：速度较慢，会多次失败重试，请耐心等待…'), 'searching');
+                    return await window.electronAPI.downloadNovel(normQuery, { pickLightNovel: true });
+                }
+                report(T('走普通源（笔趣阁）…'), 'searching');
+                return await window.electronAPI.downloadNovel(normQuery, { pickLightNovel: true, ordinaryFirst: true });
+            }
+            return res;
         };
 
         // ================================================================
@@ -3562,9 +3969,12 @@
             }
         }
 
-        function setFile(filePath, prefilledAuthor) {
+        function setFile(filePath, prefilledAuthor, opts) {
+            const extra = (opts && typeof opts === 'object') ? opts : {};
             const name = filePath.split(/[\\/]/).pop();
-            const titleName = name.replace(/\.[^.]+$/, '');
+            const titleName = (extra.title && String(extra.title).trim())
+                ? String(extra.title).trim()
+                : name.replace(/\.[^.]+$/, '');
             let sizeKB = '0';
             if (window.electronAPI && window.electronAPI.fs) {
                 try {
@@ -3605,17 +4015,55 @@
 
             cachedChapters = [];
             chapterMarkers = [];
+            originalChapterMarkers = [];
+            savedChapterMarkers = [];
+            if (typeof canceledChapters !== 'undefined' && canceledChapters && canceledChapters.clear) {
+                canceledChapters.clear();
+            }
             // ★★★ 跨 IIFE 同步：window 全局对象，让"一键模式"IIFE 也能读到 ★★★
             window.currentFilePath = filePath;
             window.cachedChapters = [];
             window.chapterMarkers = [];
+            window.savedChapterMarkers = [];
+            window.__presetChaptersForPath = null;
             window.coverImagePath = null;
             // ★ 修复：清掉封面模块内部的局部状态与预览图，否则换书后
             //   会把上一本书搜索/上传的封面嵌进新生成的 EPUB。
             if (typeof window.resetCoverState === 'function') window.resetCoverState();
-            document.getElementById('detectChapterCount').textContent = '0';
-            document.getElementById('previewCount').textContent = '0';
-            document.getElementById('chapterPreviewList').innerHTML = T('<div style="color:var(--ink-muted); font-size: 12px; padding:8px 0;">请点击「预览章节」</div>');
+
+            // ★★★ 若从精校源 Pro Max (EPUB 拆解) 带来原书精确章节与高清原封，自动预装进制作页 ★★★
+            if (Array.isArray(extra.presetChapters) && extra.presetChapters.length > 0) {
+                cachedChapters = extra.presetChapters.map(function (ch, idx) {
+                    return {
+                        title: String(ch.title || ('第 ' + (idx + 1) + ' 节')),
+                        line: ch.line || 1
+                    };
+                });
+                chapterMarkers = cachedChapters.map(function (ch, idx) {
+                    return { id: idx + 1, title: ch.title, line: ch.line, active: true };
+                });
+                originalChapterMarkers = JSON.parse(JSON.stringify(chapterMarkers));
+                savedChapterMarkers = JSON.parse(JSON.stringify(chapterMarkers));
+                window.cachedChapters = cachedChapters;
+                window.chapterMarkers = chapterMarkers;
+                window.savedChapterMarkers = savedChapterMarkers;
+                window.__presetChaptersForPath = filePath;
+                if (typeof renderChapterPreview === 'function') renderChapterPreview(cachedChapters);
+                const pc = document.getElementById('previewCount');
+                const dc = document.getElementById('detectChapterCount');
+                const fc = document.getElementById('fileChapterDisplay');
+                if (pc) pc.textContent = String(cachedChapters.length);
+                if (dc) dc.textContent = String(cachedChapters.length);
+                if (fc) fc.textContent = cachedChapters.length + ' 章';
+            } else {
+                document.getElementById('detectChapterCount').textContent = '0';
+                document.getElementById('previewCount').textContent = '0';
+                document.getElementById('chapterPreviewList').innerHTML = T('<div style="color:var(--ink-muted); font-size: 12px; padding:8px 0;">请点击「预览章节」</div>');
+            }
+
+            if (extra.coverDataUri && typeof window.__applyCoverData === 'function') {
+                try { window.__applyCoverData(extra.coverDataUri, 'zlib-epub-cover'); } catch (e) {}
+            }
         }
 
         // ★★★ 暴露 setFile 到 window，让 IIFE 里的"一键模式"也能直接调用 ★★★
@@ -4801,10 +5249,10 @@
         sync();
     })();
     </script>
-<script defer="" src="library.js?v=1123205248"></script>
-<script defer="" src="i18n.js?v=1123205248"></script>
-<script defer="" src="settings-ui.js?v=1123205248"></script>
-<script defer="" src="batch-recv.js?v=1123205248"></script>
+<script defer="" src="library.js?v=1229174340"></script>
+<script defer="" src="i18n.js?v=1229174340"></script>
+<script defer="" src="settings-ui.js?v=1229174340"></script>
+<script defer="" src="batch-recv.js?v=1229174340"></script>
 <script>
     // ================================================================
     // 传输页：通道切换 + 队列渲染
@@ -7295,6 +7743,306 @@
     })();
     </script>
 
-<script src="background-switch.js?v=1123205248"></script>
+<!-- ★ 顶栏 Z-Library 登录按钮与居中羊皮卷登录弹窗（与 Kindle 弹窗同源设计，持久保留会话） -->
+<script>
+(function initZlibAuthUI() {
+    var topBtn = document.getElementById('btnZlibAuth');
+    var modal = document.getElementById('zlibAuthModal');
+    if (!modal) { return; }
+
+    var chip = document.getElementById('zlibChip');
+    var chipTx = document.getElementById('zlibChipText');
+    var emailEl = document.getElementById('zlibEmail');
+    var pwdEl = document.getElementById('zlibPwd');
+    var domainEl = document.getElementById('zlibDomain');
+    var doctorBtn = document.getElementById('zlibDoctorBtn');
+    var domainChips = document.getElementById('zlibDomainChips');
+    var cookieBtn = document.getElementById('zlibCookieBtn');
+    var logBox = document.getElementById('zlibLog');
+    var tip = document.getElementById('zlibTip');
+    var loginBtn = document.getElementById('zlibLogin');
+    var cancelBtn = document.getElementById('zlibCancel');
+    var logoutBtn = document.getElementById('zlibLogout');
+
+    var zApi = window.electronAPI && window.electronAPI.zlib;
+    var pendingResolve = null;
+    var openSeq = 0;
+    var autoCloseTimer = null;
+
+    function appendLog(msg) {
+        if (!logBox) { return; }
+        var t = new Date().toTimeString().slice(0, 8);
+        logBox.textContent += '[' + t + '] ' + msg + '\n';
+        logBox.scrollTop = logBox.scrollHeight;
+        logBox.style.display = 'block';
+    }
+
+    function setChip(text, cls) {
+        if (chipTx) { chipTx.textContent = text; }
+        if (chip) { chip.className = 'stk-st' + (cls ? ' ' + cls : ''); }
+    }
+
+    function showTip(on, message) {
+        if (!tip) { return; }
+        tip.classList.toggle('on', !!on);
+        tip.textContent = (on && message) ? message : '';
+    }
+
+    function formatQuotaSuffix(st) {
+        if (!st || !st.loggedIn) { return ''; }
+        if (st.quotaKnown && typeof st.dailyRemaining === 'number' && typeof st.dailyAllowed === 'number') {
+            return '今日剩余 ' + st.dailyRemaining + ' / ' + st.dailyAllowed + ' 次';
+        }
+        if (st.quotaKnown && typeof st.dailyRemaining === 'number') {
+            return '今日剩余 ' + st.dailyRemaining + ' 次';
+        }
+        return '';
+    }
+
+    function paintStatus(st) {
+        if (!st) { return; }
+        var logged = !!st.loggedIn;
+        var qStr = formatQuotaSuffix(st);
+        if (topBtn) {
+            topBtn.classList.toggle('is-on', logged);
+            topBtn.classList.remove('is-checking');
+            var who = st.name || st.maskedEmail || '';
+            if (logged) {
+                topBtn.title = 'Z-Library 已登录' + (who ? '（' + who + '）' : '') + (qStr ? ' · ' + qStr : '');
+            } else if (st.installed === false) {
+                topBtn.title = T('组件未就绪');
+            } else {
+                topBtn.title = T('Z-Library 登录与配额状态');
+            }
+        }
+        if (logged) {
+            setChip(T('✓ 已登录') + (qStr ? ' · ' + qStr : ''), 'ok');
+        } else {
+            setChip(st.installed === false ? T('组件未就绪') : T('未登录'), 'no');
+        }
+        if (domainEl && !domainEl.value.trim() && st.domain) {
+            domainEl.value = st.domain;
+        }
+        if (emailEl && !emailEl.value.trim() && st.email && logged) {
+            emailEl.value = st.email;
+        }
+    }
+
+    function refreshStatus(force) {
+        if (!zApi || !zApi.status) {
+            setChip('接口未就绪', 'no');
+            return Promise.resolve(null);
+        }
+        if (topBtn) { topBtn.classList.add('is-checking'); }
+        return zApi.status({ force: !!force }).then(function (st) {
+            paintStatus(st);
+            return st;
+        }).catch(function () {
+            if (topBtn) { topBtn.classList.remove('is-checking'); }
+            setChip('状态未知', 'no');
+            return null;
+        });
+    }
+
+    function closeModal(didLogin) {
+        if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+        openSeq += 1;
+        modal.style.display = 'none';
+        modal.style.visibility = 'hidden';
+        modal.style.pointerEvents = 'none';
+        var r = pendingResolve;
+        pendingResolve = null;
+        if (typeof r === 'function') { r(!!didLogin); }
+    }
+
+    window.__zlibOpenAuth = function () {
+        // 先安全结算任何未决旧 Promise，绝不让调用方（如 #jxModal / runAutoMode）永久挂死
+        if (pendingResolve) {
+            var oldR = pendingResolve;
+            pendingResolve = null;
+            try { oldR(false); } catch (e) {}
+        }
+        if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+        openSeq += 1;
+        modal.style.display = 'flex';
+        modal.style.visibility = 'visible';
+        modal.style.pointerEvents = 'auto';
+        showTip(false);
+        refreshStatus(true);
+        return new Promise(function (resolve) {
+            pendingResolve = resolve;
+        });
+    };
+    window.__zlibCloseAuth = function () { closeModal(false); };
+
+    if (topBtn) {
+        topBtn.addEventListener('click', function () {
+            window.__zlibOpenAuth();
+        });
+    }
+    if (cancelBtn) { cancelBtn.addEventListener('click', function () { closeModal(false); }); }
+    modal.addEventListener('click', function (e) { if (e.target === modal) { closeModal(false); } });
+
+    if (doctorBtn) {
+        doctorBtn.addEventListener('click', function () {
+            if (!zApi || !zApi.doctor) { return; }
+            doctorBtn.disabled = true;
+            appendLog('正在检测当前网络可用的 Z-Library 镜像域名…');
+            zApi.doctor().then(function (res) {
+                doctorBtn.disabled = false;
+                if (res && res.ok && Array.isArray(res.domains) && res.domains.length) {
+                    appendLog('找到 ' + res.domains.length + ' 个可用域名，已推荐 ' + (res.recommended || res.domains[0].domain));
+                    if (domainEl && res.recommended) { domainEl.value = res.recommended; }
+                    if (domainChips) {
+                        domainChips.innerHTML = '';
+                        res.domains.slice(0, 6).forEach(function (item) {
+                            var chipBtn = document.createElement('button');
+                            chipBtn.type = 'button';
+                            chipBtn.className = 'zlib-domain-chip';
+                            chipBtn.textContent = item.domain.replace(/^https?:\/\//i, '');
+                            chipBtn.title = item.domain;
+                            chipBtn.addEventListener('click', function () {
+                                if (domainEl) { domainEl.value = item.domain; }
+                            });
+                            domainChips.appendChild(chipBtn);
+                        });
+                        domainChips.style.display = 'flex';
+                    }
+                } else {
+                    appendLog('未检测到可用域名：' + ((res && res.error) || '请尝试开启顶栏「节点」后重试'));
+                }
+            }).catch(function (e) {
+                doctorBtn.disabled = false;
+                appendLog('检测异常：' + (e && e.message || e));
+            });
+        });
+    }
+
+    if (cookieBtn) {
+        cookieBtn.addEventListener('click', function () {
+            if (!zApi || !zApi.pickCookieFile || !zApi.login) { return; }
+            var seqAtStart = openSeq;
+            zApi.pickCookieFile().then(function (pick) {
+                if (!pick || pick.canceled || !pick.path) { return; }
+                cookieBtn.disabled = true;
+                setChip(T('登录中…'));
+                appendLog('正在通过 Cookie 文件导入 Z-Library 会话…');
+                var dom = (domainEl && domainEl.value || '').trim();
+                zApi.login({ cookiesPath: pick.path, domain: dom }).then(function (r) {
+                    cookieBtn.disabled = false;
+                    if (r && r.ok) {
+                        appendLog('Cookie 登录成功，登录信息已持久保留');
+                        paintStatus(r.status);
+                        if (pendingResolve && seqAtStart === openSeq) {
+                            autoCloseTimer = setTimeout(function () {
+                                if (seqAtStart === openSeq) { closeModal(true); }
+                            }, 550);
+                        }
+                    } else {
+                        appendLog('Cookie 登录失败：' + ((r && r.error) || '请检查文件格式或可用域名'));
+                        setChip(T('未登录'), 'no');
+                    }
+                }).catch(function (e) {
+                    cookieBtn.disabled = false;
+                    appendLog('导入异常：' + (e && e.message || e));
+                    setChip(T('未登录'), 'no');
+                });
+            }).catch(function () {});
+        });
+    }
+
+    if (loginBtn) {
+        loginBtn.addEventListener('click', function () {
+            if (!zApi || !zApi.login) { showTip(true, '接口未就绪'); return; }
+            var email = (emailEl && emailEl.value || '').trim();
+            var pwd = (pwdEl && pwdEl.value) || '';
+            var dom = (domainEl && domainEl.value || '').trim();
+            if (!email || !pwd) {
+                appendLog('请先填写 Z-Library 邮箱和密码');
+                showTip(true, '邮箱和密码都需要填写');
+                return;
+            }
+            var seqAtStart = openSeq;
+            showTip(false);
+            appendLog('正在登录 Z-Library（密码不落盘，仅保留本地会话）…');
+            setChip(T('登录中…'));
+            loginBtn.disabled = true;
+            zApi.login({ email: email, password: pwd, domain: dom }).then(function (r) {
+                loginBtn.disabled = false;
+                if (pwdEl) { pwdEl.value = ''; }
+                if (r && r.ok) {
+                    appendLog('登录成功，会话已持久保存');
+                    paintStatus(r.status);
+                    if (window.showToast) { window.showToast('Z-Library 登录成功', 'success'); }
+                    if (pendingResolve && seqAtStart === openSeq) {
+                        autoCloseTimer = setTimeout(function () {
+                            if (seqAtStart === openSeq) { closeModal(true); }
+                        }, 550);
+                    }
+                } else {
+                    appendLog((r && r.error) || '登录失败，请检查账号或尝试检测可用域名/开启节点');
+                    setChip(T('未登录'), 'no');
+                }
+            }).catch(function (e) {
+                loginBtn.disabled = false;
+                if (pwdEl) { pwdEl.value = ''; }
+                appendLog('登录异常：' + (e && e.message || e));
+                setChip(T('未登录'), 'no');
+            });
+        });
+    }
+
+    if (pwdEl && loginBtn) {
+        pwdEl.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { loginBtn.click(); }
+        });
+    }
+
+    // 两步确认退出登录（不使用阻塞式 window.confirm）
+    if (logoutBtn) {
+        var armed = false;
+        var timer = null;
+        logoutBtn.addEventListener('click', function () {
+            if (!zApi || !zApi.logout) { return; }
+            if (!armed) {
+                armed = true;
+                logoutBtn.textContent = '再点一次确认退出';
+                appendLog('退出后可随时重新登录其他 Z-Library 账号');
+                timer = setTimeout(function () {
+                    armed = false;
+                    logoutBtn.textContent = T('退出登录');
+                }, 6000);
+                return;
+            }
+            armed = false;
+            if (timer) { clearTimeout(timer); }
+            logoutBtn.textContent = T('退出登录');
+            appendLog('正在清除本地登录会话…');
+            zApi.logout().then(function (r) {
+                if (r && r.ok) {
+                    appendLog('已退出 Z-Library 登录');
+                    paintStatus(r.status || { installed: true, loggedIn: false });
+                    if (pwdEl) { pwdEl.value = ''; }
+                } else {
+                    appendLog('退出失败：' + ((r && r.error) || '未知错误'));
+                }
+            }).catch(function (e) {
+                appendLog('退出异常：' + (e && e.message || e));
+            });
+        });
+    }
+
+    if (zApi && zApi.onStateChanged) {
+        zApi.onStateChanged(paintStatus);
+    }
+    // 启动静默同步顶栏亮灯状态与配额
+    refreshStatus(false);
+    document.addEventListener('languagechange', function () {
+        refreshStatus(false);
+    });
+})();
+</script>
+
+<script src="background-switch.js?v=1229174340"></script>
 </body>
 </html>

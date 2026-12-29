@@ -1,13 +1,13 @@
 > **项目介绍页（HTML Blog）：[https://systemsssx.github.io/systemo-ebook/](https://systemsssx.github.io/systemo-ebook/)**
 >
-> **[简体中文](README.md) | [English](README_EN.md) | [下载安装包](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.0.0) | [更新日志](CHANGELOG.md)**
+> **[简体中文](README.md) | [English](README_EN.md) | [下载安装包](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.1.0) | [更新日志](CHANGELOG.md)**
 
 # systemo ebook
 
 Windows 本地电子书工具，用于在电脑上找书、整理 TXT、生成 EPUB，并将书传往阅读设备或留在桌面端阅读。
 
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-3A291B)](https://github.com/systemsssx/systemo-ebook/releases)
-[![release](https://img.shields.io/badge/release-v2.0.0-8E6E3E)](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.0.0)
+[![release](https://img.shields.io/badge/release-v2.1.0-8E6E3E)](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.1.0)
 [![blog](https://img.shields.io/badge/docs-HTML%20Blog-5C4631)](https://systemsssx.github.io/systemo-ebook/)
 [![GitHub stars](https://img.shields.io/github/stars/systemsssx/systemo-ebook?style=social)](https://github.com/systemsssx/systemo-ebook/stargazers)
 
@@ -32,7 +32,7 @@ Windows 本地电子书工具，用于在电脑上找书、整理 TXT、生成 E
 ## 几个主要部分的做法
 
 ### 获取文本、分章与封面
-- **下载分流**：同时接了普通高速源和精校源；轻小说按榜单分页浏览，点击卡片即可在原位置展开分卷勾选，下载过程随时可以取消。
+- **下载分流与精校源 Pro Max**：除普通高速源、精校源与轻小说分卷外，现已内置 Z-Library 命令行引擎（`heartleo/zlib`）作为「精校源 Pro Max」；顶栏支持直接登录并持久保留会话、选源时显示账号当日剩余配额，按权威度、精校标签、社区分与体积去重挑出 **Top 2** 版本供二选一，下回的 EPUB 会自动拆解为纯净 TXT（保留原书精确分章与原封）再交由转换器统一按 EasyPub 版式重排。
 - **TXT 分章校验**：如果本地 TXT 的标题格式不够规范，识别后可以在章节列表里删掉误切项或补加章节，确认后再打包。
 - **封面选优与本地放大**：跨来源比对同一张封面并优先取高分辨率原图，清晰度增强走打包在本地的模型，不依赖外部付费接口。
 
@@ -66,7 +66,7 @@ Windows 本地电子书工具，用于在电脑上找书、整理 TXT、生成 E
 ## 数据与使用边界
 
 - **本地处理**：文本清洗、分章、封面放大与书库管理都在本机完成；公开源码与发行包均不含个人设置、书库记录、Cookie 或私有代理节点。
-- **账号与网络**：Kindle 通道需登录自己的 Amazon 账号，百度网盘中转需本机浏览器授权，WiFi 直传要求手机和电脑处于同一局域网；不希望绑定网盘时可直接用本地云盘目录或 WiFi。
+- **账号与网络**：Z-Library 精校源 Pro Max 可在顶栏登录自己的账号并本地保持会话，Kindle 通道需登录自己的 Amazon 账号，百度网盘中转需本机浏览器授权，WiFi 直传要求手机和电脑处于同一局域网；不希望绑定网盘时可直接用本地云盘目录或 WiFi。
 - **内置代理说明**：代理内核默认关闭并会自动避让系统已有代理；公开版本不含私有订阅地址，需要访问受限站点时可沿用系统代理，或自行通过环境变量 `EASYPUB_PROXY_SUB_URL` 接入。
 
 ---
@@ -74,11 +74,11 @@ Windows 本地电子书工具，用于在电脑上找书、整理 TXT、生成 E
 ## 获取与运行
 
 ### 直接使用完整包（Windows 10 / 11 x64）
-1. 前往 [Releases](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.0.0) 下载 `systemo-ebook-v2.0.0-full.rar`（`275,575,368` 字节 / `262.8 MiB`，解压后 `335` 个文件 / `901.3 MB`）。
+1. 前往 [Releases](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.1.0) 下载 `systemo-ebook-v2.1.0-full.rar`（`281,723,323` 字节 / `268.7 MiB`，解压后 `338` 个文件 / `922.4 MB`）。
 2. 解压到可写目录（如 `D:\systemo-ebook`，不要放在 `C:\Program Files`），保留整个文件夹。
-3. 双击 `EasyPub.exe` 启动；发布包已带齐后端、Pandoc、字体与本地超分模型，首次打开书库为空属正常现象。
+3. 双击 `EasyPub.exe` 启动；发布包已带齐后端、Pandoc、`zlib` 命令行组件、字体与本地超分模型，首次打开书库为空属正常现象。
 
-SHA256：`A687ECB5E659A6088B92398E33895B9CD0899F8E1666DF5A7E65D4AB9D69272A`
+SHA256：`F63C8829D6BE476549D8C54A8648DFAFE031EA5CB11F437772E991FEAA792ACC`
 
 ### 从源码运行与修改书源
 环境需要 Windows 10 / 11 x64、Node.js 18+、Python 3.11+ 与 Electron 27：
@@ -89,11 +89,11 @@ npm install
 npm start
 ```
 
-- 书源与榜单解析位于 `novelmeta/`（元数据与封面）、`novel_dl.py`（网文下载）、`rank_pool.py`（推荐榜单）和 `linovelib.py`（轻小说分卷），可按需要增改。
-- 修改前端样式或脚本后执行 `npm run bump` 更新缓存戳；大体积运行资源（`fonts/`、`models/`、`pandoc-3.10.2/`、`chromedriver.exe`、`tools/mihomo/`）随 Release 包提供，不放在 Git 仓库中。
+- 书源与解析位于 `zlib_manager.js`（Z-Library 精校源 Pro Max 驱动与 Top 2 优选算法）、`epub_to_txt.py`（抗异构 EPUB 拆解重构 TXT）、`novelmeta/`（元数据与封面）、`novel_dl.py`（网文下载）、`rank_pool.py`（推荐榜单）和 `linovelib.py`（轻小说分卷），可按需要增改。
+- 修改前端样式或脚本后执行 `npm run bump` 更新缓存戳；大体积运行资源（`fonts/`、`models/`、`pandoc-3.10.2/`、`chromedriver.exe`、`tools/mihomo/`、`tools/zlib/`）随 Release 包提供，不放在 Git 仓库中（从源码运行时也可直接在本机 `PATH` 安装 `heartleo/zlib`）。
 
 ### 当前版本说明
-目前只维护完整版单线发布，最新版本为 **v2.0.0**（2026-11-23）：界面换成了羊皮卷 V3 风格并支持顶栏拖拽双页分屏；补上了本地云盘同步通道；百度网盘授权改为唤起本机 Chrome 或 Edge 空白会话，WiFi 与封面通道改为自动热更浏览器驱动；封面查找加入多源同图高清比对。历史变更见 [CHANGELOG.md](CHANGELOG.md)。
+目前只维护完整版单线发布，最新版本为 **v2.1.0**（2026-12-29）：内置 Z-Library 命令行引擎并接入顶栏原生登录按钮与居中登录弹窗（会话持久保留）；下载与一键页选源弹窗新增「精校源 Pro Max」，支持展示账号剩余配额、按多维质量算法筛选 Top 2 精校版供二选一，并自动拆解下载的 EPUB 重排为纯净 TXT（保留精确分章与高清原封）送入 EasyPub 转换器统一排版。历史变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 
@@ -103,4 +103,4 @@ npm start
 - 技术本质：项目中的网文/轻小说下载与封面搜刮功能，本质上是对公开网络信息的个人离线缓存与自动化重排（相当于用代码替你完成了“打开网页 ➔ 摘录文字 ➔ 加上封面排成EPUB”的机械劳动），旨在解决多设备阅读的排版与传输痛点，并非为了建立盗版分发平台。
 - 版权倡导：好故事值得被温柔对待，更值得被付费支持。本工具生成的电子书仅限个人离线自用与护眼设备转码，严禁用于任何形式的二次分发、传播或商业牟利。看书遇到喜欢的作品，请一定去正版平台订阅支持原作者！
 
-项目基于 [Electron](https://www.electronjs.org/)、[foliate-js](https://github.com/johnfactotum/foliate-js)、[@readium/css](https://github.com/readium/css)、[Pandoc](https://pandoc.org/)、[OpenCC](https://github.com/BYVoid/OpenCC) 和 [PyInstaller](https://pyinstaller.org/) 构建。代码仅供学习交流，**All rights reserved**。
+项目基于 [Electron](https://www.electronjs.org/)、[foliate-js](https://github.com/johnfactotum/foliate-js)、[@readium/css](https://github.com/readium/css)、[Pandoc](https://pandoc.org/)、[OpenCC](https://github.com/BYVoid/OpenCC)、[heartleo/zlib](https://github.com/heartleo/zlib) 和 [PyInstaller](https://pyinstaller.org/) 构建。代码仅供学习交流，**All rights reserved**。

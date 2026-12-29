@@ -39,6 +39,7 @@ hiddenimports = [
     'onnxruntime', 'onnxruntime.capi', 'onnxruntime.capi._pybind_state',
     # 其他
     'winreg', 'smtplib', 'email.message', 'ssl', 'socket', 'mimetypes',
+    'html.parser', '_markupbase',
 ]
 
 # 整包收子模块，避免 selenium / webdriver_manager 这类深层导入漏掉

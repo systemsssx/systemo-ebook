@@ -64,7 +64,8 @@
       "**/*.py",
       "novelmeta/**",
       "opencc/**",
-      "tools/mihomo/**"
+      "tools/mihomo/**",
+      "tools/zlib/**"
     ],
     "extraResources": [
       {

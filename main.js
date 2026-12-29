@@ -7,6 +7,7 @@ const { exec, execSync, execFile, execFileSync, spawn } = require('child_process
 const http = require('http');
 const tls = require('tls');
 const { createProxyManager } = require('./proxy_manager');
+const { createZlibManager } = require('./zlib_manager');
 
 const proxyManager = createProxyManager({
     app,
@@ -16,6 +17,19 @@ const proxyManager = createProxyManager({
         try {
             if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
                 mainWindow.webContents.send('proxy-state-changed', st);
+            }
+        } catch (e) {}
+    }
+});
+
+const zlibManager = createZlibManager({
+    app,
+    baseDir: __dirname,
+    proxyManager,
+    onStateChange: (st) => {
+        try {
+            if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
+                mainWindow.webContents.send('zlib-state-changed', st);
             }
         } catch (e) {}
     }
@@ -976,11 +990,13 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
     try { proxyManager.stop(); } catch (e) {}
+    try { zlibManager.cancelDownload(); } catch (e) {}
     purgeDownloadDir('before-quit');
 });
 
 app.on('window-all-closed', () => {
     try { proxyManager.stop(); } catch (e) {}
+    try { zlibManager.cancelDownload(); } catch (e) {}
     // ★ 2026-09-23：先把正在跑的上传子进程带走（bypy 是 python 的子进程，
     //   _killTree 用 taskkill /T 整棵杀），否则窗口关掉后它继续在后台传，
     //   日志也没有结论（以前日志末尾停在 START 就是这么来的）。
@@ -1176,8 +1192,11 @@ function callEncodingConverter(inputPath, outputPath) {
             output_path: outputPath || null
         });
 
-        const python = exec(`"${pythonPath}" -X utf8 "${pythonScript}"`, {
-            maxBuffer: 1024 * 1024 * 50
+        const python = execFile(pythonPath, ['-X', 'utf8', pythonScript], {
+            maxBuffer: 1024 * 1024 * 50,
+            encoding: 'utf-8',
+            windowsHide: true,
+            env: buildPythonEnv()
         }, (error, stdout) => {
             if (error) {
                 resolve({ success: true, output_path: inputPath, note: '转换失败，使用原文件' });
@@ -2520,8 +2539,11 @@ function callPythonSplitter(txtPath, customPattern, maxTitleLength, useAIFilter)
         console.log('📄 最大标题长度:', maxTitleLength || 40);
         console.log('📄 AI 过滤(已废弃):', useAIFilter !== undefined ? useAIFilter : true, '→ 现在统一用纯正则');
 
-        const python = exec(`"${pythonPath}" -X utf8 "${pythonScript}"`, {
-            maxBuffer: 1024 * 1024 * 50
+        const python = execFile(pythonPath, ['-X', 'utf8', pythonScript], {
+            maxBuffer: 1024 * 1024 * 50,
+            encoding: 'utf-8',
+            windowsHide: true,
+            env: buildPythonEnv()
         }, (error, stdout) => {
             if (error) {
                 console.error('❌ Python 分章执行错误:', error);
@@ -2587,8 +2609,11 @@ function callPythonEpubGenerator(title, author, txtPath, outputPath, coverPath, 
         console.log('📄 最大标题长度:', (options && options.maxTitleLength) || 40);
         console.log('📄 AI 过滤(已废弃):', (options && options.use_ai_filter !== undefined) ? options.use_ai_filter : true, '→ 现在统一用纯正则');
 
-        const python = exec(`"${pythonPath}" -X utf8 "${pythonScript}"`, {
-            maxBuffer: 1024 * 1024 * 50
+        const python = execFile(pythonPath, ['-X', 'utf8', pythonScript], {
+            maxBuffer: 1024 * 1024 * 50,
+            encoding: 'utf-8',
+            windowsHide: true,
+            env: buildPythonEnv()
         }, (error, stdout) => {
             if (error) {
                 console.error('🐍 Python 执行错误:', error);
@@ -5615,5 +5640,315 @@ ipcMain.handle('cloud-sync', async (event, options = {}) => {
         });
     } catch (e) {
         return emitDone({ success: false, error: e.message, synced: 0, skipped: 0, failed: 0, total: 0 });
+    }
+});
+
+// ================================================================
+// ★★★ Z-Library 内置命令行源（精校源 Pro Max）+ EPUB 解包重构 TXT ★★★
+// ================================================================
+function runEpubToTxt(epubPath, outTxtPath, coverOutBase) {
+    return new Promise((resolve) => {
+        const script = app.isPackaged
+            ? path.join(process.resourcesPath, 'app.asar.unpacked', 'epub_to_txt.py')
+            : path.join(__dirname, 'epub_to_txt.py');
+        if (!fs.existsSync(script)) {
+            resolve({ success: false, error: 'epub_to_txt.py 不存在' });
+            return;
+        }
+        const args = ['-X', 'utf8', script, epubPath, '--out-txt', outTxtPath, '--json'];
+        if (coverOutBase) args.push('--cover-out', coverOutBase);
+
+        execFile(PYTHON_PATH, args, {
+            maxBuffer: 1024 * 1024 * 50,
+            encoding: 'utf-8',
+            windowsHide: true,
+            env: buildPythonEnv()
+        }, (err, stdout, stderr) => {
+            let parsed = null;
+            try {
+                const lines = String(stdout || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+                for (let i = lines.length - 1; i >= 0; i--) {
+                    if (lines[i].startsWith('{')) {
+                        parsed = JSON.parse(lines[i]);
+                        break;
+                    }
+                }
+            } catch (e) {}
+            if (parsed && typeof parsed === 'object') {
+                resolve(parsed);
+                return;
+            }
+            const errMsg = String(stderr || (err && err.message) || 'EPUB 解包重排失败').trim().slice(0, 200);
+            resolve({ success: false, error: errMsg });
+        });
+    });
+}
+
+function readImageAsDataUri(imgPath) {
+    try {
+        if (!imgPath || !fs.existsSync(imgPath)) return '';
+        const ext = path.extname(imgPath).toLowerCase();
+        const mime = ext === '.png' ? 'image/png'
+            : ext === '.webp' ? 'image/webp'
+            : ext === '.gif' ? 'image/gif'
+            : 'image/jpeg';
+        const buf = fs.readFileSync(imgPath);
+        if (!buf || buf.length < 256) return '';
+        return `data:${mime};base64,${buf.toString('base64')}`;
+    } catch (e) {
+        return '';
+    }
+}
+
+ipcMain.handle('zlib-status', async (event, opts) => {
+    try {
+        return await zlibManager.getStatus(opts || {});
+    } catch (e) {
+        return { installed: false, loggedIn: false, error: e.message || String(e) };
+    }
+});
+
+ipcMain.handle('zlib-doctor', async () => {
+    try {
+        return await zlibManager.doctor();
+    } catch (e) {
+        return { ok: false, domains: [], error: e.message || String(e) };
+    }
+});
+
+ipcMain.handle('zlib-login', async (event, payload) => {
+    try {
+        // 严禁在任何日志中打印 password 或 cookie 内容
+        logUpload('ZLIB-AUTH', payload && payload.cookiesPath ? 'cookie-login-start' : 'password-login-start');
+        const res = await zlibManager.login(payload || {});
+        logUpload('ZLIB-AUTH', res && res.ok ? 'login-ok' : ('login-fail: ' + ((res && res.error) || 'unknown')));
+        return res;
+    } catch (e) {
+        return { ok: false, error: e.message || String(e) };
+    }
+});
+
+ipcMain.handle('zlib-logout', async () => {
+    try {
+        const res = await zlibManager.logout();
+        logUpload('ZLIB-AUTH', res && res.ok ? 'logout-ok' : 'logout-fail');
+        return res;
+    } catch (e) {
+        return { ok: false, error: e.message || String(e) };
+    }
+});
+
+ipcMain.handle('zlib-pick-cookie-file', async () => {
+    try {
+        const res = await dialog.showOpenDialog(mainWindow, {
+            title: '选择 Z-Library Netscape Cookie 文件',
+            properties: ['openFile'],
+            filters: [
+                { name: 'Cookie 文本文件', extensions: ['txt', 'cookies'] },
+                { name: '所有文件', extensions: ['*'] }
+            ]
+        });
+        if (res.canceled || !res.filePaths || !res.filePaths.length) {
+            return { canceled: true, path: '' };
+        }
+        return { canceled: false, path: res.filePaths[0] };
+    } catch (e) {
+        return { canceled: true, path: '', error: e.message };
+    }
+});
+
+ipcMain.handle('zlib-search-top', async (event, bookName, opts) => {
+    try {
+        return await zlibManager.searchTopQuality(bookName, opts || {});
+    } catch (e) {
+        return { ok: false, picked: [], error: e.message || String(e) };
+    }
+});
+
+ipcMain.handle('zlib-cancel', async () => {
+    return zlibManager.cancelDownload();
+});
+
+ipcMain.handle('zlib-download-and-unpack', async (event, payload = {}) => {
+    const book = payload.book || {};
+    const bookId = String(book.id || payload.id || '').trim();
+    if (!bookId) {
+        return { success: false, error: '缺少 Z-Library 书籍 ID' };
+    }
+
+    const pushLog = (line) => {
+        try {
+            if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
+                mainWindow.webContents.send('download-log', String(line || '') + '\n');
+            }
+        } catch (e) {}
+    };
+
+    try {
+        purgeDownloadDir('before-zlib-download');
+        fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
+
+        const displayTitle = String(book.primaryTitle || payload.queryTitle || book.name || '未命名')
+            .replace(/[\\/:*?"<>|]/g, '_')
+            .trim() || 'book';
+
+        pushLog(`@@PROGRESS ${JSON.stringify({ done: 5, total: 100, unit: '%', source: '精校源 Pro Max' })}`);
+        pushLog(`正在从精校源 Pro Max 下载《${displayTitle}》…`);
+
+        const dl = await zlibManager.downloadBook(bookId, DOWNLOAD_DIR, (prog) => {
+            if (prog && typeof prog.percent === 'number') {
+                const mapped = Math.max(5, Math.min(82, Math.round(5 + prog.percent * 0.77)));
+                pushLog(`@@PROGRESS ${JSON.stringify({ done: mapped, total: 100, unit: '%', source: '精校源 Pro Max' })}`);
+            }
+            if (prog && prog.text) {
+                pushLog(prog.text);
+            }
+        }, book.hash || '');
+
+        if (!dl || !dl.ok || !dl.filePath) {
+            purgeDownloadDir('zlib-download-failed');
+            return {
+                success: false,
+                cancelled: !!(dl && dl.cancelled),
+                needLogin: !!(dl && dl.needLogin),
+                quotaExceeded: !!(dl && dl.quotaExceeded),
+                error: (dl && dl.error) || 'Z-Library 下载失败'
+            };
+        }
+
+        const ext = String(dl.ext || path.extname(dl.filePath).slice(1)).toLowerCase();
+        const fallbackAuthor = String(book.authorText || payload.queryAuthor || '').trim();
+        const cleanAuthor = (fallbackAuthor && fallbackAuthor !== '未知作者') ? fallbackAuthor : '';
+
+        if (ext === 'epub') {
+            pushLog(`@@PROGRESS ${JSON.stringify({ done: 86, total: 100, unit: '%', source: 'EPUB 拆解重排中' })}`);
+            pushLog('下载完成，正在拆解 EPUB 并按 EasyPub 规范重排为纯净 TXT…');
+
+            const safeStem = displayTitle.slice(0, 80);
+            const outTxtPath = path.join(DOWNLOAD_DIR, `${safeStem}.txt`);
+            const coverTmpDir = path.join(os.tmpdir(), 'easypub-zlib-covers');
+            fs.mkdirSync(coverTmpDir, { recursive: true });
+            const coverOutBase = path.join(coverTmpDir, `zcov_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`);
+
+            const unpacked = await runEpubToTxt(dl.filePath, outTxtPath, coverOutBase);
+
+            // 原始 EPUB 拆完即删，避免留在 download/ 干扰后续转换或误扫描
+            try { if (fs.existsSync(dl.filePath)) fs.unlinkSync(dl.filePath); } catch (e) {}
+
+            if (!unpacked || !unpacked.success || !unpacked.txt_path || !fs.existsSync(unpacked.txt_path)) {
+                if (unpacked && unpacked.cover_path) {
+                    try { fs.unlinkSync(unpacked.cover_path); } catch (e) {}
+                }
+                purgeDownloadDir('zlib-unpack-failed');
+                return {
+                    success: false,
+                    isImageOnly: !!(unpacked && unpacked.is_image_only),
+                    error: (unpacked && unpacked.error) || 'EPUB 拆解重排为 TXT 失败'
+                };
+            }
+
+            // 同步导出干净重排后的 TXT 备份到 export/
+            exportFileToExportDir(unpacked.txt_path, { label: 'TXT' });
+
+            const coverDataUri = unpacked.cover_path ? readImageAsDataUri(unpacked.cover_path) : '';
+            // 封面已转成 dataUri 交给渲染层，立即删除临时封面文件防 %TEMP% 堆积
+            if (unpacked.cover_path) {
+                try { fs.unlinkSync(unpacked.cover_path); } catch (e) {}
+            }
+
+            const finalTitle = String(payload.queryTitle || book.primaryTitle || unpacked.title || displayTitle).trim();
+            const finalAuthor = cleanAuthor || String(unpacked.author || '').trim();
+
+            pushLog(`@@PROGRESS ${JSON.stringify({ done: 100, total: 100, unit: '%', source: '精校源 Pro Max' })}`);
+            logUpload('ZLIB-REPACK', JSON.stringify({
+                bookId,
+                title: finalTitle,
+                chapters: unpacked.chapter_count,
+                chars: unpacked.total_chars,
+                hasCover: !!coverDataUri
+            }));
+
+            return {
+                success: true,
+                kind: 'txt',
+                fromZlib: true,
+                unpackedFromEpub: true,
+                filePath: unpacked.txt_path,
+                fileName: path.basename(unpacked.txt_path),
+                title: finalTitle,
+                author: finalAuthor,
+                chapters: Array.isArray(unpacked.chapters) ? unpacked.chapters : [],
+                chapterCount: unpacked.chapter_count || 0,
+                coverPath: '',
+                coverDataUri: coverDataUri,
+                totalChars: unpacked.total_chars || 0
+            };
+        }
+
+        if (ext !== 'txt') {
+            purgeDownloadDir('zlib-unsupported-ext');
+            return {
+                success: false,
+                error: `下载到的文件格式（.${ext || 'unknown'}）暂不支持拆解重排，请选择 EPUB 或 TXT 版本`
+            };
+        }
+
+        // 原生 TXT 精校版：确保转为 UTF-8 并用干净书名命名后直接进入 EasyPub 转换链路
+        // 注意：encoding_converter.py 遇原生 UTF-8 会直接返回原路径 dl.filePath，严禁误删唯一源文件！
+        pushLog(`@@PROGRESS ${JSON.stringify({ done: 90, total: 100, unit: '%', source: '精校 TXT 整理中' })}`);
+        const safeStem = displayTitle.slice(0, 80);
+        const targetTxt = path.join(DOWNLOAD_DIR, `${safeStem}.txt`);
+        let finalTxtPath = dl.filePath;
+        try {
+            const conv = await callEncodingConverter(dl.filePath, targetTxt);
+            const convOut = (conv && conv.success && conv.output_path && fs.existsSync(conv.output_path))
+                ? conv.output_path
+                : dl.filePath;
+            const normDl = path.resolve(dl.filePath).toLowerCase();
+            const normOut = path.resolve(convOut).toLowerCase();
+            const normTarget = path.resolve(targetTxt).toLowerCase();
+
+            if (normOut !== normDl) {
+                // 确实生成了新编码文件，可以安全删除原始旧文件
+                try { if (fs.existsSync(dl.filePath)) fs.unlinkSync(dl.filePath); } catch (e) {}
+                finalTxtPath = convOut;
+            } else {
+                // 原本就是 UTF-8，encoding_converter 原样返回了 dl.filePath
+                finalTxtPath = dl.filePath;
+            }
+
+            if (path.resolve(finalTxtPath).toLowerCase() !== normTarget && fs.existsSync(finalTxtPath)) {
+                try {
+                    if (fs.existsSync(targetTxt)) fs.unlinkSync(targetTxt);
+                    fs.renameSync(finalTxtPath, targetTxt);
+                    finalTxtPath = targetTxt;
+                } catch (e) {}
+            }
+        } catch (e) {
+            finalTxtPath = dl.filePath;
+        }
+        if (!finalTxtPath || !fs.existsSync(finalTxtPath)) {
+            return { success: false, error: '精校 TXT 整理失败：文件不存在' };
+        }
+        exportFileToExportDir(finalTxtPath, { label: 'TXT' });
+        pushLog(`@@PROGRESS ${JSON.stringify({ done: 100, total: 100, unit: '%', source: '精校源 Pro Max' })}`);
+
+        return {
+            success: true,
+            kind: 'txt',
+            fromZlib: true,
+            unpackedFromEpub: false,
+            filePath: finalTxtPath,
+            fileName: path.basename(finalTxtPath),
+            title: String(payload.queryTitle || book.primaryTitle || displayTitle).trim(),
+            author: cleanAuthor,
+            chapters: [],
+            chapterCount: 0,
+            coverPath: '',
+            coverDataUri: ''
+        };
+    } catch (e) {
+        purgeDownloadDir('zlib-exception');
+        return { success: false, error: e.message || String(e) };
     }
 });

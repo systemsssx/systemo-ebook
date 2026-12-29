@@ -49,6 +49,7 @@ if False:  # noqa: F401  —— 永远为假，运行时不执行
     import upload_folder_cmd   # noqa: F401  subprocess 调 bypy
     import get_auth_code       # noqa: F401  subprocess 调 bypy
     import library_scan        # noqa: F401  书库：读 EPUB 元数据 / 改元数据 / 删除
+    import epub_to_txt         # noqa: F401  Z-Library EPUB 解包重构 TXT（纯标准库）
 
 
 # 解释器开关：这些参数是 python.exe 的，不是脚本的，必须剥掉

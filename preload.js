@@ -246,5 +246,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
         retest: () => ipcRenderer.invoke('proxy-retest'),
         onStateChanged: (cb) => ipcRenderer.on('proxy-state-changed', (e, st) => cb(st))
     },
+
+    // ====== 内置 Z-Library（精校源 Pro Max） ======
+    zlib: {
+        status: (opts) => ipcRenderer.invoke('zlib-status', opts || {}),
+        doctor: () => ipcRenderer.invoke('zlib-doctor'),
+        login: (payload) => ipcRenderer.invoke('zlib-login', payload || {}),
+        logout: () => ipcRenderer.invoke('zlib-logout'),
+        pickCookieFile: () => ipcRenderer.invoke('zlib-pick-cookie-file'),
+        searchTop: (bookName, opts) => ipcRenderer.invoke('zlib-search-top', bookName, opts || {}),
+        downloadAndUnpack: (payload) => ipcRenderer.invoke('zlib-download-and-unpack', payload || {}),
+        cancel: () => ipcRenderer.invoke('zlib-cancel'),
+        onStateChanged: (cb) => ipcRenderer.on('zlib-state-changed', (e, st) => cb(st))
+    },
+
     clearDownloadDir: () => ipcRenderer.invoke('clear-download-dir')
 });
