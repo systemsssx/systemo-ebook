@@ -1671,17 +1671,17 @@
           <section class="hero">
             <div class="hero-top">
               <div>
-                <div class="hero-kicker">DESKTOP WORKBENCH & MOBILE PWA SERVER</div>
+                <div class="hero-kicker">WINDOWS LOCAL E-BOOK WORKBENCH</div>
                 <h1 class="hero-title">SYSTEMO EBOOK</h1>
-                <p class="hero-sub">Windows 本地电子书工具，现提供「桌面工作台版」与「手机 PWA 服务器版」双形态——支持多源找书、Z-Library 全格式（EPUB / TXT / AZW3 / MOBI）本地拆解重排，并一键送往手机、Kindle 或墨水屏。</p>
+                <p class="hero-sub">Windows 本地电子书工具，提供桌面端和手机网页服务端两个版本。用来找书、整理常见电子书格式和 TXT、生成统一的 EPUB，再送到手机、Kindle 或平板上看。</p>
                 <div class="hero-actions">
                   <a class="btn-seal" href="https://github.com/systemsssx/systemo-ebook/releases/tag/v2.2.0" target="_blank" rel="noopener">
                     <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
-                    下载 v2.2.0 双版本
+                    下载 v2.2.0
                   </a>
                   <a class="btn-linen" href="https://github.com/systemsssx/systemo-ebook/blob/main/docs/TUNNEL_GUIDE.md" target="_blank" rel="noopener">
                     <svg viewBox="0 0 24 24"><path d="M14 3h7v7m-1.5-5.5L10 14M20 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5"/></svg>
-                    手机版内网穿透教程
+                    手机版域名配置
                   </a>
                 </div>
               </div>
@@ -1718,16 +1718,16 @@
               </div>
             </div>
 
-            <!-- 部分 4：手机 PWA 服务器版与 Spaceship + Cloudflare 内网穿透 -->
+            <!-- 部分 4：手机网页服务端与内网穿透 -->
             <div class="pillar-panel">
               <div class="pillar-head">
-                <h3 class="pillar-title">手机 PWA 服务器版与自建域名穿透</h3>
+                <h3 class="pillar-title">手机网页服务端与域名访问</h3>
                 <span class="pillar-badge">MOBILE SERVER</span>
               </div>
               <ul class="pillar-points">
-                <li><strong>极简三栏手机体验（下载 · 制作 · 传输）：</strong>零外部 npm 依赖 Node.js 服务端，自带 6 位 PIN 防爆破门禁、4 套书房配色与一键日夜切换，可在 iPhone Safari 中「添加到主屏幕」全屏使用。</li>
-                <li><strong>手机端独立 Kindle 授权：</strong>传输页与设置抽屉直接提供「去授权」按钮，支持「在电脑弹出官方 Amazon 登录窗自动捕获会话」或「纯手机粘贴 Amazon Cookie 在线验证」，不再强依赖安装桌面版。</li>
-                <li><strong>Spaceship + Cloudflare Tunnel 零公网 IP 接入：</strong>① 在 Spaceship 购买域名并将自定义 DNS（Nameservers）切到免费 Cloudflare；② 在 Cloudflare Zero Trust 创建 Tunnel 把二级域名（如 <code>epub.example.com</code>）指向 <code>http://127.0.0.1:8766</code>；③ 将 Token 填入 <code>web-server/.env</code> 并运行 <code>install-autostart.ps1</code> 即可开机零黑框静默后台常驻。详见 <a href="https://github.com/systemsssx/systemo-ebook/blob/main/docs/TUNNEL_GUIDE.md" target="_blank" rel="noopener">完整内网穿透配置指南</a>。</li>
+                <li><strong>手机端三栏页面：</strong>本机起一个 Node.js 服务，界面收成下载、制作、传输三栏，设一个 6 位 PIN 保护，可以在 iPhone Safari 里加到主屏幕全屏使用。</li>
+                <li><strong>手机端 Kindle 授权：</strong>传输页和设置里都能直接授权 Amazon Send to Kindle。在电脑旁可以点弹窗去官方页登录并自动保存，在外面也可以直接粘贴浏览器导出的 Cookie 验证保存。</li>
+                <li><strong>挂自己的域名在外访问：</strong>公开包不含任何个人域名。买一个 Spaceship 域名把 DNS 切到免费 Cloudflare，建一条 Cloudflare Tunnel 指向本机 8766 端口，把 Token 填进配置并注册后台开机自启，出门用流量也能连回家里电脑。具体步骤见 <a href="https://github.com/systemsssx/systemo-ebook/blob/main/docs/TUNNEL_GUIDE.md" target="_blank" rel="noopener">域名与内网穿透说明</a>。</li>
               </ul>
             </div>
           </section>
@@ -1871,7 +1871,7 @@
               </div>
               <div class="pillar-with-etch">
                 <ul class="pillar-points">
-                  <li><strong>下载分流与精校源 Pro Max（全格式）：</strong>同时接入高速源、精校源、轻小说分卷，以及内置 Z-Library 命令行引擎的「精校源 Pro Max」；优先秒查 EPUB / TXT，缺失时自动补搜 AZW3 / MOBI 并按多维质量算法选出 Top 2 版本，由纯 Python 零依赖解包器（免装 Calibre）本地拆出正文、原版目录与高清封面，并自动归一化去重消除章节名重复后再交由转换器统一重排。</li>
+                  <li><strong>多源检索与 Z-Library 精校源：</strong>除了常见网文源和轻小说分卷，也内置了 Z-Library 命令行引擎。顶栏登录并保留本地会话，选书时优先找 EPUB 和 TXT，不够 2 本时会自动补找 AZW3 和 MOBI 并打分挑出前 2 个版本。下回来的电子书在本地拆成纯文本、提取原书目录和封面，顺手去掉正文开头重复的章节名，再按统一版式重新打包。</li>
                   <li><strong>TXT 分章校验：</strong>本地 TXT 标题格式不规范时，切分后可以在章节列表里删掉误切项或补加章节，确认后再打包。</li>
                   <li><strong>封面选优与本地放大：</strong>跨来源比对同一张封面并优先取高分辨率原图，清晰度增强走打包在本地的模型，不依赖外部付费接口。</li>
                 </ul>
@@ -1960,16 +1960,16 @@
               </div>
             </div>
 
-            <!-- 部分 4：手机 PWA 服务器版与 Spaceship + Cloudflare 内网穿透 -->
+            <!-- 部分 4：手机网页服务端与内网穿透 -->
             <div class="pillar-panel">
               <div class="pillar-head">
-                <h3 class="pillar-title">手机 PWA 服务器版与自建域名穿透</h3>
+                <h3 class="pillar-title">手机网页服务端与域名访问</h3>
                 <span class="pillar-badge">MOBILE SERVER</span>
               </div>
               <ul class="pillar-points">
-                <li><strong>极简三栏手机体验（下载 · 制作 · 传输）：</strong>零外部 npm 依赖 Node.js 服务端，自带 6 位 PIN 防爆破门禁、4 套书房配色与一键日夜切换，可在 iPhone Safari 中「添加到主屏幕」全屏使用。</li>
-                <li><strong>手机端独立 Kindle 授权：</strong>传输页与设置抽屉直接提供「去授权」按钮，支持「在电脑弹出官方 Amazon 登录窗自动捕获会话」或「纯手机粘贴 Amazon Cookie 在线验证」，不再强依赖安装桌面版。</li>
-                <li><strong>Spaceship + Cloudflare Tunnel 零公网 IP 接入：</strong>① 在 Spaceship 购买域名并将自定义 DNS（Nameservers）切到免费 Cloudflare；② 在 Cloudflare Zero Trust 创建 Tunnel 把二级域名（如 <code>epub.example.com</code>）指向 <code>http://127.0.0.1:8766</code>；③ 将 Token 填入 <code>web-server/.env</code> 并运行 <code>install-autostart.ps1</code> 即可开机零黑框静默后台常驻。详见 <a href="https://github.com/systemsssx/systemo-ebook/blob/main/docs/TUNNEL_GUIDE.md" target="_blank" rel="noopener">完整内网穿透配置指南</a>。</li>
+                <li><strong>手机端三栏页面：</strong>本机起一个 Node.js 服务，界面收成下载、制作、传输三栏，设一个 6 位 PIN 保护，可以在 iPhone Safari 里加到主屏幕全屏使用。</li>
+                <li><strong>手机端 Kindle 授权：</strong>传输页和设置里都能直接授权 Amazon Send to Kindle。在电脑旁可以点弹窗去官方页登录并自动保存，在外面也可以直接粘贴浏览器导出的 Cookie 验证保存。</li>
+                <li><strong>挂自己的域名在外访问：</strong>公开包不含任何个人域名。买一个 Spaceship 域名把 DNS 切到免费 Cloudflare，建一条 Cloudflare Tunnel 指向本机 8766 端口，把 Token 填进配置并注册后台开机自启，出门用流量也能连回家里电脑。具体步骤见 <a href="https://github.com/systemsssx/systemo-ebook/blob/main/docs/TUNNEL_GUIDE.md" target="_blank" rel="noopener">域名与内网穿透说明</a>。</li>
               </ul>
             </div>
           </section>
@@ -2030,15 +2030,15 @@
               </figure>
               <figure class="shot-card" data-cat="mobile" data-idx="8" tabindex="0">
                 <div class="shot-thumb" style="background: var(--surface-recess);"><img src="screenshots/09-mobile-download.png" alt="手机版下载页" loading="lazy" style="object-fit: contain;" /></div>
-                <figcaption class="shot-meta"><div><div class="shot-name">手机版 · 下载</div><div class="shot-desc">极简三栏 PWA，整合精校源 Pro Max 与网文源</div></div><span class="shot-tag">MOBILE · I</span></figcaption>
+                <figcaption class="shot-meta"><div><div class="shot-name">手机版 · 下载</div><div class="shot-desc">搜书与选源，支持精校源、网文源和轻小说分卷</div></div><span class="shot-tag">MOBILE · I</span></figcaption>
               </figure>
               <figure class="shot-card" data-cat="mobile" data-idx="9" tabindex="0">
                 <div class="shot-thumb" style="background: var(--surface-recess);"><img src="screenshots/10-mobile-make.png" alt="手机版制作页" loading="lazy" style="object-fit: contain;" /></div>
-                <figcaption class="shot-meta"><div><div class="shot-name">手机版 · 制作</div><div class="shot-desc">承接拆解草稿或上传 TXT，折叠微调章节与封面</div></div><span class="shot-tag">MOBILE · II</span></figcaption>
+                <figcaption class="shot-meta"><div><div class="shot-name">手机版 · 制作</div><div class="shot-desc">上传 TXT 或承接拆解草稿，调整书名、封面和章节</div></div><span class="shot-tag">MOBILE · II</span></figcaption>
               </figure>
               <figure class="shot-card" data-cat="mobile" data-idx="10" tabindex="0">
                 <div class="shot-thumb" style="background: var(--surface-recess);"><img src="screenshots/11-mobile-transfer.png" alt="手机版传输页" loading="lazy" style="object-fit: contain;" /></div>
-                <figcaption class="shot-meta"><div><div class="shot-name">手机版 · 传输与 Kindle 授权</div><div class="shot-desc">iOS 系统分享入图书、独立 Kindle 授权发书与 WiFi 折叠传书</div></div><span class="shot-tag">MOBILE · III</span></figcaption>
+                <figcaption class="shot-meta"><div><div class="shot-name">手机版 · 传输</div><div class="shot-desc">通过系统分享发到图书、授权后发 Kindle 或走 WiFi</div></div><span class="shot-tag">MOBILE · III</span></figcaption>
               </figure>
             </div>
           </section>
@@ -2068,11 +2068,11 @@
 
             <!-- 近期更新说明 -->
             <div class="v2-callout">
-              <strong>当前版本说明（v2.2.0 · 2026-12-31）：</strong>本版正式同步发布<strong>桌面完整版</strong>与<strong>手机 PWA 服务器开箱版</strong>双版本。精校源 Pro Max 新增零依赖纯 Python Kindle 解包器（<code>kindle_unpack.py</code>），无 EPUB 时自动补搜并本地拆解 <code>AZW3 / MOBI</code>；双端彻底修复拆解重排后章节名重复两遍的问题；手机版新增独立 Kindle 授权入口与完整的 <strong>Spaceship + Cloudflare Tunnel</strong> 内网穿透配置指南（不含任何个人域名与预设密码）。历史记录见 <a href="https://github.com/systemsssx/systemo-ebook/blob/main/CHANGELOG.md" target="_blank" rel="noopener">更新日志</a>。
+              <strong>当前版本（v2.2.0 · 2026-12-31）：</strong>同时发布桌面版和手机网页服务端两个包。Z-Library 源新增本地 AZW3 / MOBI 解包，不用装 Calibre；修正了拆解转回 EPUB 时部分书章节名重复两遍的问题；手机端补上独立的 Kindle 授权按钮，并附带 Spaceship + Cloudflare Tunnel 域名配置说明。完整变更见 <a href="https://github.com/systemsssx/systemo-ebook/blob/main/CHANGELOG.md" target="_blank" rel="noopener">更新日志</a>。
             </div>
 
             <p class="prose">
-              按使用习惯任选下方压缩包解压到可写目录（如 <span style="font-family: var(--font-italic);">D:\systemo-ebook</span>）：桌面版双击 <span style="font-family: var(--font-italic);">EasyPub.exe</span> 即用；手机服务器版装好 Node.js 18+ 后双击 <span style="font-family: var(--font-italic);">start-server.cmd</span> 设好 6 位 PIN 即可运行，配合 <a href="https://github.com/systemsssx/systemo-ebook/blob/main/docs/TUNNEL_GUIDE.md" target="_blank" rel="noopener">Spaceship + Cloudflare 内网穿透教程</a> 绑定自己的二级域名供手机公网访问。
+              按需要下载下方压缩包，解压到可写目录（如 <span style="font-family: var(--font-italic);">D:\systemo-ebook</span>，不要放在系统受限目录）。桌面版双击 <span style="font-family: var(--font-italic);">EasyPub.exe</span> 启动；手机服务器版装好 Node.js 18+ 后双击 <span style="font-family: var(--font-italic);">start-server.cmd</span> 设一个 6 位 PIN 就能跑起来，想在外面用自己的域名访问可以看 <a href="https://github.com/systemsssx/systemo-ebook/blob/main/docs/TUNNEL_GUIDE.md" target="_blank" rel="noopener">域名与内网穿透说明</a>。
             </p>
 
             <!-- 四角铜钉发行校验铭牌（桌面版 + 手机服务器版） -->
@@ -2176,9 +2176,9 @@
         { src: 'screenshots/06-oneclick.png', title: '连续执行页', caption: '将搜书、分章、配封面、生成与发送串在一起执行' },
         { src: 'screenshots/07-reader.png', title: '内置阅读器（羊皮）', caption: '双栏排印，支持目录、书签、搜索与字号行距调整' },
         { src: 'screenshots/08-reader-dark.png', title: '内置阅读器（夜读）', caption: '暗棕配色，适合夜间在电脑上继续阅读' },
-        { src: 'screenshots/09-mobile-download.png', title: '手机版 · 下载', caption: '极简三栏 PWA，整合精校源 Pro Max 与网文源' },
-        { src: 'screenshots/10-mobile-make.png', title: '手机版 · 制作', caption: '承接拆解草稿或上传 TXT，折叠微调章节与封面' },
-        { src: 'screenshots/11-mobile-transfer.png', title: '手机版 · 传输与 Kindle 授权', caption: 'iOS 系统分享入图书、独立 Kindle 授权发书与 WiFi 折叠传书' }
+        { src: 'screenshots/09-mobile-download.png', title: '手机版 · 下载', caption: '搜书与选源，支持精校源、网文源和轻小说分卷' },
+        { src: 'screenshots/10-mobile-make.png', title: '手机版 · 制作', caption: '上传 TXT 或承接拆解草稿，调整书名、封面和章节' },
+        { src: 'screenshots/11-mobile-transfer.png', title: '手机版 · 传输', caption: '通过系统分享发到图书、授权后发 Kindle 或走 WiFi' }
       ];
 
       const STEP_PREVIEW = [

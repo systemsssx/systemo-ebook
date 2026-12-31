@@ -1,72 +1,71 @@
-# 手机服务器版公网访问指南：Spaceship 域名 + Cloudflare Tunnel 内网穿透
+# 手机服务器版域名与内网穿透配置（Spaceship + Cloudflare Tunnel）
 
-通过 **Spaceship（买域名） + Cloudflare Tunnel（免费内网穿透 + 自动 HTTPS）**，不需要公网 IP、不需要路由器端口映射、也不用买云服务器，只需几分钟就能让 iPhone / Android 随时随地通过自己的二级域名（例如 `https://epub.example.com`）直连家里电脑上的 EasyPub 手机服务器版，并在 Safari 里点「添加到主屏幕」作为原生感 PWA 使用。
+家里电脑一般没有固定公网 IP，要在外面用手机流量访问本机的 EasyPub 手机版，比较省心的做法是买一个便宜域名托管到 Cloudflare，再用免费的 Cloudflare Tunnel 把本机 `8766` 端口挂出去。这样不用配路由器端口映射，也会自动带 HTTPS 证书。
 
-> **隐私与安全说明**：所有数据、书库、Z-Library 与 Kindle 会话全部留在你自己的电脑里；外网入口由你自定义的 6 位 PIN（`scrypt` 加盐哈希 + 连续输错 5 次锁定 5 分钟 + `HttpOnly Secure` 会话 Cookie）保护。
-
----
-
-## 准备工作
-
-1. 一台安装好 **Node.js 18+** 的 Windows 电脑（已解压 `systemo-ebook-v2.2.0-server-win-x64.rar`，或从源码仓进入 `web-server/` 目录）。
-2. 一个 **Spaceship** 账号（[spaceship.com](https://www.spaceship.com/)）与任意一个便宜域名（如 `.xyz` / `.top` / `.com`，首年通常 1–2 美元）。
-3. 一个免费的 **Cloudflare** 账号（[dash.cloudflare.com](https://dash.cloudflare.com/)）。
+公开包里不带任何预设域名和密码，按下面三步换成你自己的就行。
 
 ---
 
-## 第一步：把 Spaceship 域名的 DNS 托管到 Cloudflare
+## 准备材料
 
-1. 登录 [Cloudflare 控制台](https://dash.cloudflare.com/)，点击右上角 **添加域（Add a domain）**，输入你在 Spaceship 购买的主域名（例如 `example.com`），计划选择 **Free（免费版）**。
-2. Cloudflare 会分配给你两条专属的 **Nameserver（域名服务器）**，类似：
+1. 运行手机服务器版的 Windows 电脑（已装 Node.js 18+，先跑通本地 `http://127.0.0.1:8766/health`）。
+2. 一个域名：在 [Spaceship](https://www.spaceship.com/) 买一个便宜后缀就行（比如 `.xyz` 或 `.top`，首年一两美元）。
+3. 一个免费的 [Cloudflare](https://dash.cloudflare.com/) 账号。
+
+---
+
+## 一、把 Spaceship 域名交给 Cloudflare 解析
+
+1. 登录 [Cloudflare 控制台](https://dash.cloudflare.com/)，点右上角 **添加域（Add a domain）**，输入刚买的主域名（比如 `example.com`），套餐选 **Free**。
+2. Cloudflare 会给出两条 Nameserver 地址，格式类似：
    ```text
    alice.ns.cloudflare.com
    bob.ns.cloudflare.com
    ```
-3. 登录 [Spaceship 控制台](https://www.spaceship.com/) → **Domain Manager（域名管理）** → 点开你的域名 → 找到 **Nameservers（域名服务器）** → 选择 **Custom nameservers（自定义 DNS）**。
-4. 填入刚才从 Cloudflare 复制的两条 Nameserver 并保存。
-5. 等待 2–10 分钟，回 Cloudflare 刷新，域名状态变为 **Active（有效）** 即托管成功。
+3. 登录 [Spaceship](https://www.spaceship.com/) → **Domain Manager** → 点进你的域名 → 找到 **Nameservers**，切到 **Custom nameservers**。
+4. 把 Cloudflare 给的两条地址填进去保存。
+5. 等 5 到 10 分钟，回 Cloudflare 刷新页面，域名状态变成 **Active** 就托管好了。
 
 ---
 
-## 第二步：配置 Cloudflare Tunnel 内网穿透（两种方式任选其一）
+## 二、建一条 Cloudflare Tunnel 指向本机 8766 端口
 
-### 方式 A：Cloudflare Zero Trust 网页面板（推荐，免写配置文件）
+下面两种做法任选一种，新手直接用方式 A 省事很多。
 
-1. 在 Cloudflare 控制台左侧菜单进入 **Zero Trust** → **Networks（网络）** → **Tunnels（隧道）** → 点击 **Create a tunnel（创建隧道）**。
-2. 连接器选择 **Cloudflared**，给隧道起个名字（例如 `easypub-home`）并保存。
-3. 在安装指引页选择 **Windows (64-bit)**：
-   - 下载并安装 `cloudflared`（或在命令行执行 `winget install Cloudflare.cloudflared`）；
-   - 复制页面给出的那串很长的 **Token**（`--token eyJhIjoi...` 后面的部分）。
-4. 点下一步进入 **Public Hostname（公共主机名）** 配置：
-   - **Subdomain（子域名）**：填你想用的前缀，例如 `epub`
-   - **Domain（域名）**：下拉选你的主域名（如 `example.com`）→ 组合为 `https://epub.example.com`
+### 方式 A：在 Cloudflare 网页里点几下（不用写配置文件）
+
+1. 在 Cloudflare 左侧进 **Zero Trust** → **Networks** → **Tunnels** → 点 **Create a tunnel**。
+2. 类型选 **Cloudflared**，随便起个名字（比如 `easypub-home`）保存。
+3. 在安装指引页选 **Windows (64-bit)**：
+   - 下载安装 `cloudflared`（或者在终端执行 `winget install Cloudflare.cloudflared`）；
+   - 复制页面给出的那串 **Token**（`--token ` 后面的长字符串）。
+4. 下一步进入 **Public Hostname**，填好转发规则并保存：
+   - **Subdomain**：填你想要的子域名前缀，比如 `epub`
+   - **Domain**：选刚才托管的主域名（组合起来就是 `https://epub.example.com`）
    - **Service Type**：选 `HTTP`
    - **URL**：填 `127.0.0.1:8766`
-   - 点击 **Save tunnel（保存隧道）**，Cloudflare 会自动在 DNS 里生成对应的 CNAME 记录并签发 HTTPS 证书。
-5. **一键运行隧道**：
-   - **方法 1（推荐，随 Windows 系统服务后台运行）**：用管理员权限打开终端，直接运行 Cloudflare 页面提供的 `cloudflared.exe service install <你的Token>`。
-   - **方法 2（随 EasyPub 静默守护脚本一起运行）**：把 `web-server/.env.example` 复制为 `.env`，填入：
+5. 让隧道在电脑上跑起来（二选一）：
+   - **作为 Windows 系统服务运行**：以管理员身份打开终端，直接粘贴运行 Cloudflare 页面给出的 `cloudflared.exe service install <你的Token>`。
+   - **跟着 EasyPub 守护脚本一起后台跑**：把 `web-server/.env.example` 复制一份改名为 `.env`，填上你的 PIN、域名和 Token：
      ```env
      EASYPUB_WEB_PIN=你的6位数字PIN
      EASYPUB_WEB_HOSTNAME=epub.example.com
      CLOUDFLARED_TOKEN=粘贴你的Token
      ```
-     运行 `install-autostart.ps1`，开机即可零黑框同时拉起 EasyPub 服务与内网穿透隧道。
+     后面运行 `install-autostart.ps1` 时，隧道会和 EasyPub 服务一起在后台静默启动。
 
----
+### 方式 B：命令行配合 `cloudflared.yml`（适合同一条隧道挂好几个服务）
 
-### 方式 B：本地命令行 + `cloudflared.yml`（适合同条隧道挂多个自托管服务）
-
-1. 安装 `cloudflared`（`winget install Cloudflare.cloudflared`），在终端登录 Cloudflare 授权域名：
+1. 安装 `cloudflared` 后，在终端登录授权：
    ```powershell
    cloudflared tunnel login
    ```
-2. 创建隧道并绑定子域名 DNS：
+2. 创建隧道并绑定子域名：
    ```powershell
    cloudflared tunnel create easypub-home
    cloudflared tunnel route dns easypub-home epub.example.com
    ```
-3. 复制 `web-server/cloudflared.example.yml` 为 `cloudflared.yml`，把 `tunnel` UUID、`credentials-file` 路径与 `hostname` 改成你自己的值：
+3. 把 `web-server/cloudflared.example.yml` 复制为 `cloudflared.yml`，替换成你自己的隧道 UUID、凭据文件路径和子域名：
    ```yaml
    tunnel: 你的隧道UUID
    credentials-file: C:\Users\你的用户名\.cloudflared\你的隧道UUID.json
@@ -76,36 +75,36 @@
        service: http://127.0.0.1:8766
      - service: http_status:404
    ```
-4. 测试运行：
+4. 先在终端测试能跑通：
    ```powershell
    cloudflared tunnel --config .\cloudflared.yml run easypub-home
    ```
-   若想随开机无黑框后台运行，在 `.env` 中配置 `CLOUDFLARED_CONFIG` 与 `CLOUDFLARED_TUNNEL_NAME` 后运行 `install-autostart.ps1` 即可。
+   如果要放后台开机自启，把配置文件路径和隧道名填进 `.env` 的 `CLOUDFLARED_CONFIG` 与 `CLOUDFLARED_TUNNEL_NAME` 就行。
 
 ---
 
-## 第三步：启动手机服务器版并添加到 iPhone 主屏幕
+## 三、启动服务、手机访问与开机后台运行
 
-1. **首次启动与设 PIN**：
-   - 双击 `web-server/start-server.cmd`（按提示输入你自己的 6 位数字 PIN），或直接复制 `.env.example` 为 `.env` 填好 `EASYPUB_WEB_PIN` 后运行 `node server.js`。
-   - 浏览器打开 `http://127.0.0.1:8766/health` 返回 `{"ok":true,"service":"easypub_web"}` 即启动成功。
-2. **手机访问与安装 PWA**：
-   - 在 iPhone Safari 打开 `https://epub.example.com`，输入你的 6 位 PIN（自动记住 30 天）。
-   - 点底部分享按钮 → **「添加到主屏幕」**，桌面即生成独立全屏 EasyPub 图标。
-3. **在手机上配置账号**：
-   - **Z-Library（精校源 Pro Max）**：点顶栏右上角设置齿轮（或状态胶囊），登录自己的 Z-Library 账号；
-   - **Kindle 传书授权**：切到「传输」页点 Kindle 行的 **「去授权」**，可选 **在电脑弹出官方 Amazon 登录窗**（登录后自动捕获会话）或 **纯手机粘贴 Amazon Cookie** 完成独立授权。
-4. **开机零黑框后台常驻（可选）**：
-   - 确认已安装 Python 3.11+（含 `pythonw.exe`），在 `web-server/` 目录执行：
+1. **首次启动并设置 PIN**：
+   - 双击 `web-server/start-server.cmd`，按提示输入你自己想用的 6 位数字 PIN（直接回车会随机生成一个打印在窗口里）。
+   - 本机浏览器打开 `http://127.0.0.1:8766/health`，看到 `{"ok":true,"service":"easypub_web"}` 说明服务已经起来了。
+2. **手机打开并加到主屏幕**：
+   - 在 iPhone Safari 打开 `https://epub.example.com`，输入你的 6 位 PIN（默认记住 30 天）。
+   - 点底部分享按钮，选「添加到主屏幕」，之后点桌面的图标就能全屏打开。
+3. **在手机上登录账号**：
+   - Z-Library 账号点右上角齿轮（或顶栏状态胶囊）登录；
+   - Kindle 传书切到「传输」页点「去授权」，人在电脑旁可以点弹窗去 Amazon 官方页登录并自动保存，人在外面可以直接粘贴浏览器导出的 Amazon Cookie 验证保存。
+4. **开机后台静默运行（可选）**：
+   - 电脑装有 Python 3.11+（带 `pythonw.exe`）时，在 `web-server/` 目录执行：
      ```powershell
      powershell -ExecutionPolicy Bypass -File .\install-autostart.ps1
      ```
-   - 如需取消自启，执行 `powershell -ExecutionPolicy Bypass -File .\install-autostart.ps1 -Uninstall`。
+   - 之后开机时服务会在后台运行，不会弹命令行黑框。不想自启了执行 `powershell -ExecutionPolicy Bypass -File .\install-autostart.ps1 -Uninstall` 就能删掉。
 
 ---
 
-## 常见问题排查
+## 常见问题
 
-- **外网打不开但 `http://127.0.0.1:8766/health` 正常**：检查 `cloudflared` 是否在运行、Cloudflare 域名状态是否为 `Active`、以及 Public Hostname 指向的是 `http://127.0.0.1:8766`（注意协议是 `http` 不是 `https`）。
-- **修改访问 PIN**：在 `web-server/` 目录执行 `node server.js --init-pin=新的6位数字` 即可即时覆盖哈希并保留书库。
-- **仅在家里局域网用、不想买域名**：把 `.env` 里 `EASYPUB_WEB_HOST` 改为 `0.0.0.0`，手机连同一 WiFi 直接访问 `http://电脑局域网IP:8766` 即可（仅 HTTP 下 iOS 系统分享部分受限，公网 HTTPS 体验最完整）。
+- **本机能打开 `127.0.0.1:8766/health`，但域名打不开**：先确认 `cloudflared` 正在运行、Cloudflare 上域名状态已经是 `Active`，再检查 Public Hostname 里 Service Type 选的是 `HTTP` 而不是 `HTTPS`。
+- **忘记或想改 PIN**：在 `web-server/` 目录执行 `node server.js --init-pin=新的6位数字`，原来的书不会丢。
+- **只想在家里局域网用，不想买域名**：把 `.env` 里的 `EASYPUB_WEB_HOST` 改成 `0.0.0.0`，手机连同一个 WiFi 访问 `http://电脑局域网IP:8766` 也能用，只是非 HTTPS 下 iOS 的系统原生分享面板会退回成普通下载。
