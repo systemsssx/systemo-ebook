@@ -1,15 +1,15 @@
 'use strict';
 
 /**
- * kindle_upload.js — Send to Kindle 独立授权与无头推书驱动
+ * kindle_upload.js — Send to Kindle 独立授权（支持手机页内实时 Amazon 登录）与无头推书驱动
  *
  * 会话优先级：
- *   1. 服务端自有持久化会话 data/kindle-cookies.json（支持电脑可视弹窗一键授权 & 手机端远程粘贴 Cookie 授权，完全不依赖安装桌面版 EasyPub）；
+ *   1. 服务端自有持久化会话 data/kindle-cookies.json（手机页内实时登录 或 粘贴 Cookie 验证保存，完全不依赖安装桌面版）；
  *   2. 自动兜底兼容电脑桌面版 EasyPub (%APPDATA%\easypub-new\Partitions\amazon\Network\Cookies)。
  *
  * 安全约束：
- *   - 严禁在日志、错误提示或控制台打印任何 Cookie 值；
- *   - 遇到登录墙、二次验证或人机校验由用户在官方登录页手动完成，绝不绕过。
+ *   - 严禁在日志、错误提示或控制台打印任何 Cookie 值或用户输入的账号/密码/验证码；
+ *   - 所有登录、二次验证、人机校验均由用户本人在手机实时登录窗内手动完成，绝不绕过。
  */
 
 const crypto = require('crypto');
@@ -25,6 +25,10 @@ const cfg = require('./config');
 const KINDLE_COOKIES_FILE = path.join(cfg.DATA_DIR, 'kindle-cookies.json');
 const KINDLE_PROFILE_DIR = path.join(cfg.DATA_DIR, 'kindle-profile');
 
+const REMOTE_VIEW_W = 390;
+const REMOTE_VIEW_H = 580;
+const REMOTE_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+
 const CHROME_CANDIDATES = [
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
@@ -33,7 +37,7 @@ const CHROME_CANDIDATES = [
 ];
 
 let desktopProbeExpired = false;
-let activeAuthBrowser = null; // { proc, startedAt }
+let remoteSession = null; // 唯一活跃的手机页内 Amazon 登录会话
 
 function findChromeBin() {
     return CHROME_CANDIDATES.find((p) => fs.existsSync(p)) || '';
@@ -100,6 +104,7 @@ function markUnauthorized() {
 }
 
 function clearKindleAuth() {
+    stopRemoteKindleAuth();
     try { if (fs.existsSync(KINDLE_COOKIES_FILE)) fs.unlinkSync(KINDLE_COOKIES_FILE); } catch (e) {}
     try { fs.rmSync(KINDLE_PROFILE_DIR, { recursive: true, force: true }); } catch (e) {}
     desktopProbeExpired = true;
@@ -108,7 +113,7 @@ function clearKindleAuth() {
 
 function getKindleAuthStatus() {
     const hasBrowser = Boolean(findChromeBin());
-    const authRunning = Boolean(activeAuthBrowser && activeAuthBrowser.proc && !activeAuthBrowser.proc.killed);
+    const authRunning = Boolean(remoteSession && remoteSession.state === 'active');
 
     const srv = loadServerCookieStore();
     if (srv) {
@@ -148,7 +153,6 @@ function parseCookieInput(rawText) {
     const text = String(rawText || '').trim();
     if (!text) return [];
 
-    // 1. JSON 格式（Cookie-Editor / EditThisCookie 等浏览器插件导出）
     if (text.startsWith('[') || text.startsWith('{')) {
         try {
             const parsed = JSON.parse(text);
@@ -175,7 +179,6 @@ function parseCookieInput(rawText) {
         } catch (e) {}
     }
 
-    // 2. Netscape cookies.txt 格式（制表符分隔 7 列）
     const lines = text.split(/\r?\n/);
     const netscape = [];
     for (let raw of lines) {
@@ -213,7 +216,6 @@ function parseCookieInput(rawText) {
     }
     if (netscape.length) return netscape;
 
-    // 3. 原始 Cookie 请求头（name=val; name2=val2）
     const cleaned = text.replace(/^cookie\s*:\s*/i, '').replace(/\r?\n/g, '; ');
     const headerCookies = [];
     for (const seg of cleaned.split(';')) {
@@ -241,7 +243,7 @@ function parseCookieInput(rawText) {
 function readAmazonCookiesFromElectron() {
     const { userData, cookiesDb } = getElectronAmazonPaths();
     if (!fs.existsSync(cookiesDb)) {
-        return Promise.resolve({ ok: false, cookies: [], error: '尚未完成 Kindle 授权，请点「授权」登录 Amazon' });
+        return Promise.resolve({ ok: false, cookies: [], error: '尚未完成 Kindle 授权，请点「去授权」登录 Amazon' });
     }
     const pyCode = [
         'import base64, ctypes, ctypes.wintypes as wt, json, os, shutil, sqlite3, sys, tempfile, time',
@@ -298,13 +300,13 @@ function readAmazonCookiesFromElectron() {
             windowsHide: true
         }, (err, stdout) => {
             if (err) {
-                resolve({ ok: false, cookies: [], error: '无法读取电脑端 Kindle 会话，请点「授权」重新登录 Amazon' });
+                resolve({ ok: false, cookies: [], error: '尚未完成 Kindle 授权，请点「去授权」登录 Amazon' });
                 return;
             }
             try {
                 const list = JSON.parse(String(stdout || '[]').trim());
                 if (!Array.isArray(list) || !list.length) {
-                    resolve({ ok: false, cookies: [], error: 'Kindle 登录态为空，请点「授权」登录 Amazon' });
+                    resolve({ ok: false, cookies: [], error: 'Kindle 登录态为空，请点「去授权」登录 Amazon' });
                     return;
                 }
                 resolve({ ok: true, cookies: list, source: 'desktop' });
@@ -355,22 +357,32 @@ class CdpSession {
         this.id = 0;
         this.pending = new Map();
         this.listeners = new Map();
+        this.closed = false;
         this.ready = new Promise((resolve, reject) => {
             this.ws.addEventListener('open', resolve);
             this.ws.addEventListener('error', reject);
         });
-        this.ws.addEventListener('message', (ev) => {
-            const msg = JSON.parse(ev.data);
-            if (msg.id && this.pending.has(msg.id)) {
-                const { resolve, reject } = this.pending.get(msg.id);
-                this.pending.delete(msg.id);
-                if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
-                else resolve(msg.result);
-            } else if (msg.method && this.listeners.has(msg.method)) {
-                for (const fn of this.listeners.get(msg.method)) {
-                    try { fn(msg.params); } catch (e) {}
-                }
+        this.ws.addEventListener('close', () => {
+            this.closed = true;
+            for (const { reject } of this.pending.values()) {
+                try { reject(new Error('CDP socket closed')); } catch (e) {}
             }
+            this.pending.clear();
+        });
+        this.ws.addEventListener('message', (ev) => {
+            try {
+                const msg = JSON.parse(ev.data);
+                if (msg.id && this.pending.has(msg.id)) {
+                    const { resolve, reject } = this.pending.get(msg.id);
+                    this.pending.delete(msg.id);
+                    if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+                    else resolve(msg.result);
+                } else if (msg.method && this.listeners.has(msg.method)) {
+                    for (const fn of this.listeners.get(msg.method)) {
+                        try { fn(msg.params); } catch (e) {}
+                    }
+                }
+            } catch (e) {}
         });
     }
     on(method, fn) {
@@ -378,20 +390,49 @@ class CdpSession {
         this.listeners.get(method).push(fn);
     }
     send(method, params = {}) {
+        if (this.closed) return Promise.reject(new Error('CDP closed'));
         const id = ++this.id;
         return new Promise((resolve, reject) => {
             this.pending.set(id, { resolve, reject });
-            this.ws.send(JSON.stringify({ id, method, params }));
+            try {
+                this.ws.send(JSON.stringify({ id, method, params }));
+            } catch (e) {
+                this.pending.delete(id);
+                reject(e);
+            }
         });
     }
-    async evalJs(expr) {
-        const r = await this.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    async evalJs(expr, userGesture = false) {
+        const r = await this.send('Runtime.evaluate', {
+            expression: expr,
+            awaitPromise: true,
+            returnByValue: true,
+            userGesture: Boolean(userGesture)
+        });
         return r && r.result ? r.result.value : undefined;
     }
-    close() { try { this.ws.close(); } catch (e) {} }
+    close() {
+        this.closed = true;
+        try { this.ws.close(); } catch (e) {}
+    }
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function killChromeTree(proc, cdp) {
+    if (cdp) {
+        try { cdp.send('Browser.close').catch(() => {}); } catch (e) {}
+        try { cdp.close(); } catch (e) {}
+    }
+    if (proc && proc.pid) {
+        try {
+            if (process.platform === 'win32') {
+                execFile('taskkill', ['/F', '/T', '/PID', String(proc.pid)], { windowsHide: true, timeout: 4000 }, () => {});
+            }
+        } catch (e) {}
+        try { proc.kill(); } catch (e) {}
+    }
+}
 
 function mapSameSite(ss) {
     if (ss === 1 || /^lax$/i.test(String(ss))) return 'Lax';
@@ -426,7 +467,6 @@ async function sendFilesToKindle(filePaths = [], opts = {}) {
         '--disable-gpu',
         '--no-first-run',
         '--no-default-browser-check',
-        '--disable-blink-features=AutomationControlled',
         `--remote-debugging-port=${port}`,
         `--user-data-dir=${tmpProf}`,
         '--window-size=1100,820'
@@ -465,15 +505,16 @@ async function sendFilesToKindle(filePaths = [], opts = {}) {
         onStep(25, '正在载入 Send to Kindle 页面…');
         for (const c of ckRes.cookies) {
             const cleanHost = String(c.domain || '').replace(/^\./, '');
+            const isHostPrefix = String(c.name || '').startsWith('__Host-');
             const cookieObj = {
                 name: c.name,
                 value: c.value,
-                domain: c.domain,
                 url: `https://${cleanHost}${c.path || '/'}`,
                 path: c.path || '/',
-                secure: Boolean(c.secure),
+                secure: Boolean(c.secure || isHostPrefix),
                 httpOnly: Boolean(c.httpOnly)
             };
+            if (!isHostPrefix && c.domain) cookieObj.domain = c.domain;
             const ss = mapSameSite(c.sameSite);
             if (ss) cookieObj.sameSite = ss;
             if (c.expires && c.expires > 0) cookieObj.expires = c.expires;
@@ -483,18 +524,35 @@ async function sendFilesToKindle(filePaths = [], opts = {}) {
         await cdp.send('Page.navigate', { url: 'https://www.amazon.com/sendtokindle' });
         await sleep(5500);
 
-        const st = await cdp.evalJs(`(() => ({
-            url: location.href,
-            signIn: Boolean(document.querySelector('#s2k-home-wrapper-sign-in-view')) || /ap\\/signin/i.test(location.href),
-            fileInputs: document.querySelectorAll('input[type=file]').length,
-            buttons: Array.from(document.querySelectorAll('button,[role=button],a.button,a[role=button]'))
-                .map(b => (b.innerText || b.textContent || '').trim())
-                .filter(s => s && s.length < 36).slice(0, 20)
-        }))()`);
+        const st = await cdp.evalJs(`(() => {
+            const isVis = (el) => {
+                if (!el) return false;
+                const cs = getComputedStyle(el);
+                if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+                const r = el.getBoundingClientRect();
+                return r.width > 8 && r.height > 8;
+            };
+            const signInWrap = document.querySelector('#s2k-home-wrapper-sign-in-view');
+            const signInBtn = document.querySelector('#s2k-dnd-sign-in-button');
+            const uploadWrap = document.querySelector('#s2k-home-wrapper-upload-view, #s2k-dnd-area-upload-view, [id*="upload-view"]');
+            const buttons = Array.from(document.querySelectorAll('button,[role=button],a.button,a[role=button],input[type=submit]'))
+                .map(b => ((b.innerText || b.value || b.textContent || '') + '').trim())
+                .filter(s => s && s.length < 44);
+            const hasSelectBtn = buttons.some(t => /(select files|add more files|choose files|drag and drop|选择文件|添加文件)/i.test(t));
+            const onAuthUrl = /\\/ap\\/(signin|mfa|cvf|challenge)/i.test(location.href);
+            const signInVis = isVis(signInWrap) || isVis(signInBtn);
+            return {
+                url: location.href,
+                signIn: onAuthUrl || (signInVis && !isVis(uploadWrap) && !hasSelectBtn),
+                uploadView: isVis(uploadWrap) || hasSelectBtn,
+                fileInputs: document.querySelectorAll('input[type=file]').length,
+                buttons: buttons.slice(0, 20)
+            };
+        })()`);
 
         if (!st || st.signIn) {
             if (!opts.overrideCookies) markUnauthorized();
-            return { ok: false, needAuth: true, error: 'Kindle 授权已过期，请点击「授权」重新登录 Amazon', url: st && st.url };
+            return { ok: false, needAuth: true, error: 'Kindle 授权已过期，请点「去授权」在手机上重新登录 Amazon', url: st && st.url };
         }
         if (probeOnly) {
             if (!opts.overrideCookies) desktopProbeExpired = false;
@@ -508,14 +566,23 @@ async function sendFilesToKindle(filePaths = [], opts = {}) {
             if (params && params.backendNodeId) chooserBackendId = params.backendNodeId;
         });
 
+        // 仅点击真正可见的 Remove all / Clear all
         await cdp.evalJs(`(() => {
+            const isVis = (el) => {
+                if (!el) return false;
+                const cs = getComputedStyle(el);
+                if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+                const r = el.getBoundingClientRect();
+                return r.width > 8 && r.height > 8;
+            };
             const bs = Array.from(document.querySelectorAll('button,a,input[type=submit]'));
             for (const b of bs) {
+                if (!isVis(b)) continue;
                 const t = ((b.innerText || b.value || '') + '').trim();
-                if (/^(remove all|clear all|清空|全部移除)$/i.test(t)) { b.click(); return true; }
+                if (/^(remove all|clear all|清空|全部移除)$/i.test(t)) { b.click(); return t; }
             }
-            return false;
-        })()`);
+            return '';
+        })()`, true);
         await sleep(600);
 
         const doc = await cdp.send('DOM.getDocument', { depth: -1 });
@@ -523,49 +590,118 @@ async function sendFilesToKindle(filePaths = [], opts = {}) {
         if (q && q.nodeId) {
             await cdp.send('DOM.setFileInputFiles', { files, nodeId: q.nodeId });
         } else {
-            await cdp.evalJs(`(() => {
-                const re = /(select files|add more files|choose files|browse|选择文件|添加文件|上传)/i;
-                const bs = Array.from(document.querySelectorAll('button,a,input[type=submit],[role=button]'));
-                for (const b of bs) {
-                    const t = ((b.innerText || b.value || '') + '').trim();
-                    if (t && t.length < 40 && re.test(t)) { b.click(); return t; }
-                }
-                return '';
-            })()`);
-            for (let k = 0; k < 25 && !chooserBackendId; k++) await sleep(300);
-            if (!chooserBackendId) {
-                return { ok: false, error: '未能在 Send to Kindle 页面定位上传入口（可开启设置中的加速节点后重试）' };
+            // 定位真正可见的上传按钮（优先 Select files from device，绝不点隐藏的 Add more files）
+            const targetBtn = await cdp.evalJs(`(() => {
+                const isVis = (el) => {
+                    if (!el) return false;
+                    const cs = getComputedStyle(el);
+                    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 12 && r.height > 12;
+                };
+                const bs = Array.from(document.querySelectorAll('button,a,input[type=submit],[role=button]'))
+                    .filter((b) => isVis(b))
+                    .map((b) => ({ el: b, t: ((b.innerText || b.value || b.textContent || '') + '').trim() }))
+                    .filter((x) => x.t && x.t.length < 48);
+                const pick = bs.find((x) => /(select files|choose files|选择文件)/i.test(x.t))
+                    || bs.find((x) => /(add more files|browse|添加文件|上传)/i.test(x.t));
+                if (!pick) return null;
+                pick.el.scrollIntoView({ block: 'center', inline: 'center' });
+                const r = pick.el.getBoundingClientRect();
+                return { text: pick.t, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+            })()`, true);
+
+            if (targetBtn && targetBtn.x > 0 && targetBtn.y > 0) {
+                // 优先用真实 CDP 鼠标点击触发原生用户激活，唤醒 File Chooser
+                await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: targetBtn.x, y: targetBtn.y, button: 'none', clickCount: 0 });
+                await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: targetBtn.x, y: targetBtn.y, button: 'left', clickCount: 1 });
+                await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: targetBtn.x, y: targetBtn.y, button: 'left', clickCount: 1 });
+                for (let k = 0; k < 12 && !chooserBackendId; k++) await sleep(200);
             }
-            await cdp.send('DOM.setFileInputFiles', { files, backendNodeId: chooserBackendId });
+
+            // 兜底：带 userGesture: true 直接调用可见按钮 click()
+            if (!chooserBackendId) {
+                await cdp.evalJs(`(() => {
+                    const isVis = (el) => {
+                        if (!el) return false;
+                        const cs = getComputedStyle(el);
+                        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+                        const r = el.getBoundingClientRect();
+                        return r.width > 12 && r.height > 12;
+                    };
+                    const bs = Array.from(document.querySelectorAll('button,a,input[type=submit],[role=button]')).filter(isVis);
+                    const pick = bs.find((b) => /(select files|choose files|选择文件)/i.test(((b.innerText || b.value || '') + '').trim()))
+                        || bs.find((b) => /(add more files|browse|添加文件|上传)/i.test(((b.innerText || b.value || '') + '').trim()));
+                    if (pick) { pick.click(); return true; }
+                    return false;
+                })()`, true);
+                for (let k = 0; k < 18 && !chooserBackendId; k++) await sleep(250);
+            }
+
+            if (chooserBackendId) {
+                await cdp.send('DOM.setFileInputFiles', { files, backendNodeId: chooserBackendId });
+            } else {
+                // 再次检查点击后页面是否动态插入了 input[type=file]
+                const doc2 = await cdp.send('DOM.getDocument', { depth: -1 });
+                const q2 = await cdp.send('DOM.querySelector', { nodeId: doc2.root.nodeId, selector: 'input[type=file]' });
+                if (q2 && q2.nodeId) {
+                    await cdp.send('DOM.setFileInputFiles', { files, nodeId: q2.nodeId });
+                } else {
+                    return { ok: false, error: '未能在 Send to Kindle 页面定位上传入口（可点「检测状态」确认授权或重试）' };
+                }
+            }
         }
 
         onStep(76, '正在等待 Amazon 解析并点击发送…');
         let sent = false;
+        let sendBtnText = '';
         for (let i = 0; i < 30; i++) {
             await sleep(1000);
-            const clicked = await cdp.evalJs(`(() => {
+            const found = await cdp.evalJs(`(() => {
+                const isVis = (el) => {
+                    if (!el) return false;
+                    const cs = getComputedStyle(el);
+                    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 12 && r.height > 12;
+                };
                 const bs = Array.from(document.querySelectorAll('button,[role=button],input[type=submit],a.button'));
                 for (const b of bs) {
-                    const t = ((b.innerText || b.value || '') + '').trim();
-                    if (/^(Send|Send to Kindle|发送|发送至 Kindle)/i.test(t) && !b.disabled) { b.click(); return t; }
+                    if (!isVis(b)) continue;
+                    if (b.disabled || b.getAttribute('aria-disabled') === 'true') continue;
+                    const t = ((b.innerText || b.value || b.textContent || '') + '').trim();
+                    if (/^(Send|Send to Kindle|发送|发送至 Kindle)$/i.test(t)) {
+                        const r = b.getBoundingClientRect();
+                        return { text: t, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+                    }
                 }
-                return '';
-            })()`);
-            if (clicked) { sent = true; break; }
+                return null;
+            })()`, true);
+            if (found && found.text) {
+                sendBtnText = found.text;
+                if (opts.dryRun) {
+                    return { ok: true, dryRun: true, sendButtonReady: true, sendButtonText: sendBtnText };
+                }
+                await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: found.x, y: found.y, button: 'none', clickCount: 0 });
+                await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: found.x, y: found.y, button: 'left', clickCount: 1 });
+                await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: found.x, y: found.y, button: 'left', clickCount: 1 });
+                sent = true;
+                break;
+            }
         }
 
         if (!sent) {
             return { ok: false, error: '等待 Send 按钮超时，请确认网络畅通后重试' };
         }
         await sleep(1800);
+        console.log(`[easypub_web] Kindle upload sent (${files.length} file(s), btn=${sendBtnText})`);
         onStep(100, '已推送到 Kindle 云端');
         return { ok: true, sent: true, note: '已发送到 Amazon（通常 1 分钟内出现在 Kindle）' };
     } catch (err) {
         return { ok: false, error: err.message || String(err) };
     } finally {
-        if (cdp) cdp.close();
-        try { proc.kill(); } catch (e) {}
-        await sleep(300);
+        killChromeTree(proc, cdp);
+        await sleep(500);
         try { fs.rmSync(tmpProf, { recursive: true, force: true }); } catch (e) {}
     }
 }
@@ -584,7 +720,7 @@ async function probeKindleAuth(opts = {}) {
 async function importKindleCookies(cookieText, opts = {}) {
     const cookies = parseCookieInput(cookieText);
     if (!cookies.length) {
-        return { ok: false, error: '未识别到有效的 Amazon Cookie（支持 Netscape cookies.txt、JSON 或 Cookie 请求头）' };
+        return { ok: false, error: '未识别到有效的 Amazon Cookie（支持 JSON、Netscape cookies.txt 或 Cookie 请求头）' };
     }
     const probe = await sendFilesToKindle([], {
         probeOnly: true,
@@ -595,7 +731,7 @@ async function importKindleCookies(cookieText, opts = {}) {
         return {
             ok: false,
             error: probe.needAuth
-                ? '验证未通过：Cookie 已过期或未包含 Amazon 登录态，请重新登录 amazon.com/sendtokindle 后导出'
+                ? '验证未通过：Cookie 已过期或未包含 Amazon 登录态，请重新登录后导出'
                 : (probe.error || '验证 Amazon Cookie 失败')
         };
     }
@@ -608,104 +744,489 @@ async function importKindleCookies(cookieText, opts = {}) {
     };
 }
 
-/**
- * 在宿主机弹出可视 Chrome/Edge 窗口打开官方 Send to Kindle 页面，
- * 用户手动登录（含二次验证/人机校验）后自动捕获保存 Amazon 会话并关闭窗口。
- */
-async function startBrowserKindleAuth(opts = {}) {
+// ============================================================================
+// 手机页内实时 Amazon 登录窗口（CDP 手机视口画面推流 + 触控/输入中转）
+// ============================================================================
+
+function stopRemoteKindleAuth() {
+    const sess = remoteSession;
+    if (!sess) return { ok: true };
+    remoteSession = null;
+    if (sess.pollTimer) clearInterval(sess.pollTimer);
+    if (sess.cdp) {
+        try { sess.cdp.send('Page.stopScreencast').catch(() => {}); } catch (e) {}
+    }
+    killChromeTree(sess.proc, sess.cdp);
+    if (sess.tmpProf) {
+        setTimeout(() => {
+            try { fs.rmSync(sess.tmpProf, { recursive: true, force: true }); } catch (e) {}
+        }, 600);
+    }
+    if (sess.state === 'active') sess.state = 'closed';
+    return { ok: true };
+}
+
+async function captureFreshFrame(sess) {
+    if (!sess || !sess.cdp || sess.cdp.closed || sess.state !== 'active') return;
+    try {
+        const snap = await sess.cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 78 });
+        if (snap && snap.data) {
+            sess.lastFrame = Buffer.from(snap.data, 'base64');
+            sess.frameSeq += 1;
+            sess.lastFrameAt = Date.now();
+        }
+    } catch (e) {}
+}
+
+async function inspectFocusedInput(cdp) {
+    try {
+        const info = await cdp.evalJs(`(() => {
+            const el = document.activeElement;
+            if (!el) return { isInput: false };
+            const tag = (el.tagName || '').toLowerCase();
+            if (tag === 'input' || tag === 'textarea') {
+                const tp = (el.getAttribute('type') || 'text').toLowerCase();
+                if (['button','submit','checkbox','radio','hidden','file'].includes(tp)) {
+                    return { isInput: false };
+                }
+                return {
+                    isInput: true,
+                    type: tp,
+                    placeholder: String(el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').slice(0, 48),
+                    name: String(el.getAttribute('name') || el.id || '').slice(0, 32),
+                    valueLen: String(el.value || '').length
+                };
+            }
+            return { isInput: false };
+        })()`);
+        return info || { isInput: false };
+    } catch (e) {
+        return { isInput: false };
+    }
+}
+
+async function collectAmazonCookiesFromCdp(cdp) {
+    const merged = new Map();
+    const ingest = (arr) => {
+        if (!Array.isArray(arr)) return;
+        for (const c of arr) {
+            if (!c || !c.name || !c.value) continue;
+            const dom = String(c.domain || '');
+            if (!/amazon\./i.test(dom)) continue;
+            merged.set(`${dom}|${c.path || '/'}|${c.name}`, c);
+        }
+    };
+    try {
+        const g1 = await cdp.send('Network.getAllCookies');
+        if (g1 && g1.cookies) ingest(g1.cookies);
+    } catch (e) {}
+    try {
+        const g2 = await cdp.send('Storage.getCookies');
+        if (g2 && g2.cookies) ingest(g2.cookies);
+    } catch (e) {}
+    return Array.from(merged.values());
+}
+
+function hasAmazonAuthCookie(cookies) {
+    if (!Array.isArray(cookies) || !cookies.length) return false;
+    const names = new Set(cookies.map((c) => String(c.name || '').toLowerCase()));
+    for (const n of names) {
+        if (/^(at-|sess-at-|x-|sst-)/.test(n) || n === 'session-token') return true;
+    }
+    return false;
+}
+
+function finalizeRemoteAuthSuccess(sess, amazonCookies, sourceLabel = 'remote') {
+    saveServerCookieStore(amazonCookies, { source: sourceLabel, authorized: true });
+    console.log(`[easypub_web] Kindle auth saved (${amazonCookies.length} cookies, source=${sourceLabel})`);
+    sess.state = 'authorized';
+    sess.lastFrame = null;
+    if (sess.pollTimer) clearInterval(sess.pollTimer);
+    try { sess.cdp.send('Page.stopScreencast').catch(() => {}); } catch (e) {}
+    killChromeTree(sess.proc, sess.cdp);
+    const tmpProf = sess.tmpProf;
+    setTimeout(() => {
+        try { fs.rmSync(tmpProf, { recursive: true, force: true }); } catch (e) {}
+        if (remoteSession === sess) remoteSession = null;
+    }, 15000);
+    if (typeof sess.onUpdate === 'function') {
+        sess.onUpdate({ event: 'authorized', ok: true, status: getKindleAuthStatus() });
+    }
+}
+
+async function startRemoteKindleAuth(opts = {}) {
     const chrome = findChromeBin();
     if (!chrome) {
-        return { ok: false, error: '宿主机未检测到 Chrome / Edge，请改用「粘贴 Amazon Cookie」授权' };
+        return { ok: false, error: '宿主机未检测到 Chrome / Edge，请改用底部「粘贴 Cookie」授权' };
     }
-    if (activeAuthBrowser && activeAuthBrowser.proc && !activeAuthBrowser.proc.killed) {
-        return { ok: true, alreadyRunning: true, message: '电脑端 Amazon 授权窗口已打开，请在电脑上完成登录', status: getKindleAuthStatus() };
-    }
+
+    // 停掉可能残留的旧登录会话
+    stopRemoteKindleAuth();
 
     const onUpdate = typeof opts.onUpdate === 'function' ? opts.onUpdate : () => {};
-    fs.mkdirSync(KINDLE_PROFILE_DIR, { recursive: true });
     const port = await pickFreePort();
+    const tmpProf = path.join(os.tmpdir(), 'epweb-stk-remote-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex'));
+    fs.mkdirSync(tmpProf, { recursive: true });
 
     const args = [
+        '--headless=new',
+        '--disable-gpu',
         '--no-first-run',
         '--no-default-browser-check',
-        '--disable-blink-features=AutomationControlled',
         `--remote-debugging-port=${port}`,
-        `--user-data-dir=${KINDLE_PROFILE_DIR}`,
-        '--window-size=980,760',
-        'https://www.amazon.com/sendtokindle'
+        `--user-data-dir=${tmpProf}`,
+        `--window-size=${REMOTE_VIEW_W},${REMOTE_VIEW_H}`
     ];
     if (opts.proxyUrl) {
         args.push(`--proxy-server=${opts.proxyUrl}`);
     }
+    args.push('about:blank');
 
-    const proc = spawn(chrome, args, { stdio: 'ignore', windowsHide: false });
-    activeAuthBrowser = { proc, startedAt: Date.now() };
-    onUpdate({ event: 'started', status: getKindleAuthStatus() });
+    const proc = spawn(chrome, args, { stdio: 'ignore', windowsHide: true });
+    let cdp = null;
 
-    (async () => {
-        let cdp = null;
-        try {
-            let wsUrl = '';
-            for (let i = 0; i < 40; i++) {
-                if (proc.exitCode !== null) break;
-                try {
-                    const list = await httpGetJson(`http://127.0.0.1:${port}/json/list`);
-                    const pg = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
-                    if (pg) { wsUrl = pg.webSocketDebuggerUrl; break; }
-                } catch (e) {}
-                await sleep(250);
+    try {
+        let wsUrl = '';
+        for (let i = 0; i < 45; i++) {
+            if (proc.exitCode !== null) break;
+            try {
+                const list = await httpGetJson(`http://127.0.0.1:${port}/json/list`);
+                const pg = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+                if (pg) { wsUrl = pg.webSocketDebuggerUrl; break; }
+            } catch (e) {}
+            await sleep(200);
+        }
+        if (!wsUrl) {
+            killChromeTree(proc, null);
+            setTimeout(() => { try { fs.rmSync(tmpProf, { recursive: true, force: true }); } catch (e) {} }, 500);
+            return { ok: false, error: '启动 Amazon 登录页超时，请重试' };
+        }
+
+        cdp = new CdpSession(wsUrl);
+        await cdp.ready;
+        await cdp.send('Network.enable');
+        await cdp.send('Page.enable');
+        await cdp.send('Runtime.enable');
+
+        // 设为 390x580 标准 Chrome 移动视口（匹配同源 Blink 内核，无桌面滚动条，首屏完整显示 Sign in 按钮）
+        await cdp.send('Network.setUserAgentOverride', {
+            userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+            platform: 'Linux armv8l'
+        });
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+            width: REMOTE_VIEW_W,
+            height: REMOTE_VIEW_H,
+            deviceScaleFactor: 2,
+            mobile: true,
+            screenWidth: REMOTE_VIEW_W,
+            screenHeight: REMOTE_VIEW_H
+        });
+        await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+
+        const sess = {
+            id: 'r_' + Date.now(),
+            proc,
+            cdp,
+            tmpProf,
+            onUpdate,
+            state: 'active', // active | authorized | closed
+            width: REMOTE_VIEW_W,
+            height: REMOTE_VIEW_H,
+            lastFrame: null,
+            frameSeq: 0,
+            lastFrameAt: 0,
+            lastActivity: Date.now(),
+            pageUrl: '',
+            focused: { isInput: false },
+            redirectedToS2kOnce: false,
+            pollTimer: null
+        };
+        remoteSession = sess;
+
+        cdp.on('Page.screencastFrame', (params) => {
+            if (!params || !params.data) return;
+            try {
+                cdp.send('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {});
+            } catch (e) {}
+            if (remoteSession !== sess || sess.state !== 'active') return;
+            sess.lastFrame = Buffer.from(params.data, 'base64');
+            sess.frameSeq += 1;
+            sess.lastFrameAt = Date.now();
+        });
+
+        await cdp.send('Page.startScreencast', {
+            format: 'jpeg',
+            quality: 76,
+            maxWidth: REMOTE_VIEW_W * 2,
+            maxHeight: REMOTE_VIEW_H * 2,
+            everyNthFrame: 1
+        });
+
+        await cdp.send('Page.navigate', { url: 'https://www.amazon.com/sendtokindle' });
+
+        // 后台周期检查：自动跳过着陆页的 Sign in 按钮、检测登录成功抓 Cookie、空闲超时自动回收
+        let checking = false;
+        sess.pollTimer = setInterval(async () => {
+            if (remoteSession !== sess || sess.state !== 'active' || checking) return;
+            if (Date.now() - sess.lastActivity > REMOTE_IDLE_TIMEOUT_MS) {
+                stopRemoteKindleAuth();
+                onUpdate({ event: 'timeout', status: getKindleAuthStatus() });
+                return;
             }
-            if (!wsUrl) return;
-
-            cdp = new CdpSession(wsUrl);
-            await cdp.ready;
-            await cdp.send('Network.enable');
-            await cdp.send('Runtime.enable');
-
-            const deadline = Date.now() + 5 * 60 * 1000;
-            while (Date.now() < deadline && proc.exitCode === null) {
-                await sleep(2000);
-                try {
-                    const st = await cdp.evalJs(`(() => ({
-                        url: location.href,
-                        isS2k: /amazon\\.[^/]+\\/sendtokindle/i.test(location.href),
-                        signIn: Boolean(document.querySelector('#s2k-home-wrapper-sign-in-view')) || /ap\\/signin/i.test(location.href),
-                        fileInputs: document.querySelectorAll('input[type=file]').length
-                    }))()`);
-                    if (st && st.isS2k && !st.signIn && st.fileInputs > 0) {
-                        let got = null;
-                        try { got = await cdp.send('Storage.getCookies'); } catch (e) {}
-                        if (!got || !Array.isArray(got.cookies)) {
-                            got = await cdp.send('Network.getAllCookies');
-                        }
-                        const amazonCookies = ((got && got.cookies) || []).filter((c) => c && c.name && c.value && /amazon\./i.test(String(c.domain || '')));
-                        if (amazonCookies.length > 0) {
-                            saveServerCookieStore(amazonCookies, { source: 'browser', authorized: true });
-                            try { proc.kill(); } catch (e) {}
-                            onUpdate({ event: 'authorized', ok: true, status: getKindleAuthStatus() });
-                            return;
+            checking = true;
+            try {
+                const st = await cdp.evalJs(`(() => {
+                    const isVis = (el) => {
+                        if (!el) return false;
+                        const cs = getComputedStyle(el);
+                        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+                        const r = el.getBoundingClientRect();
+                        return r.width > 8 && r.height > 8;
+                    };
+                    const el = document.activeElement;
+                    let focused = { isInput: false };
+                    if (el) {
+                        const tag = (el.tagName || '').toLowerCase();
+                        if (tag === 'input' || tag === 'textarea') {
+                            const tp = (el.getAttribute('type') || 'text').toLowerCase();
+                            if (!['button','submit','checkbox','radio','hidden','file'].includes(tp)) {
+                                focused = {
+                                    isInput: true,
+                                    type: tp,
+                                    placeholder: String(el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').slice(0, 48)
+                                };
+                            }
                         }
                     }
-                } catch (e) {
-                    // 页面跳转期间 Runtime 可能短暂中断，继续轮询
+                    const signInWrap = document.querySelector('#s2k-home-wrapper-sign-in-view');
+                    const signInBtn = document.querySelector('#s2k-dnd-sign-in-button');
+                    const uploadWrap = document.querySelector('#s2k-home-wrapper-upload-view, #s2k-dnd-area-upload-view, [id*="upload-view"], [id*="select-files"]');
+                    const btnTexts = Array.from(document.querySelectorAll('button,a,[role=button],input[type=submit]'))
+                        .map(b => ((b.innerText || b.value || '') + '').trim())
+                        .filter(s => s && s.length < 48);
+                    const hasSelectFiles = btnTexts.some(t => /(select files|add more files|choose files|drag and drop|选择文件|添加文件)/i.test(t));
+                    const onAuthFlow = /\\/ap\\/(signin|mfa|cvf|challenge|register|forgotpassword)/i.test(location.href);
+                    const signInVis = isVis(signInWrap) || isVis(signInBtn);
+                    return {
+                        url: location.href,
+                        isAmazon: /amazon\\.[^/]+/i.test(location.href),
+                        isS2k: /amazon\\.[^/]+\\/(gp\\/)?sendtokindle/i.test(location.href),
+                        onAuthFlow,
+                        signIn: onAuthFlow || (signInVis && !isVis(uploadWrap) && !hasSelectFiles),
+                        uploadView: isVis(uploadWrap) || hasSelectFiles,
+                        fileInputs: document.querySelectorAll('input[type=file]').length,
+                        ready: document.readyState,
+                        focused
+                    };
+                })()`);
+                if (!st) return;
+                const prevUrl = sess.pageUrl;
+                sess.pageUrl = String(st.url || '');
+                if (st.focused) sess.focused = st.focused;
+                if (sess.pageUrl && sess.pageUrl !== prevUrl) {
+                    try {
+                        const u = new URL(sess.pageUrl);
+                        console.log(`[easypub_web] Kindle remote nav: ${u.host}${u.pathname} (isS2k=${st.isS2k}, signIn=${st.signIn}, uploadView=${st.uploadView}, fileInputs=${st.fileInputs})`);
+                    } catch (e) {}
                 }
-            }
-        } catch (e) {
-        } finally {
-            if (cdp) cdp.close();
-            if (activeAuthBrowser && activeAuthBrowser.proc === proc) {
-                activeAuthBrowser = null;
-            }
-            onUpdate({ event: 'ended', status: getKindleAuthStatus() });
-        }
-    })();
 
+                // 检测是否已完成登录：
+                // 情况 1：已停留在 Send to Kindle 传书界面（注意：页面默认可能无 input[type=file]，需同时认 uploadView / Select files 按钮 / 核心认证 Cookie）
+                if (st.isS2k && !st.onAuthFlow && !st.signIn) {
+                    const amazonCookies = await collectAmazonCookiesFromCdp(cdp);
+                    if (amazonCookies.length > 0 && (st.uploadView || st.fileInputs > 0 || hasAmazonAuthCookie(amazonCookies))) {
+                        finalizeRemoteAuthSuccess(sess, amazonCookies, 'remote');
+                        return;
+                    }
+                }
+
+                // 情况 2：已通过 Amazon 登录且离开 /ap/ 验证页，但落在了 Amazon 首页/账号页（未自动跳回 sendtokindle）
+                if (st.isAmazon && !st.isS2k && !st.onAuthFlow && !sess.redirectedToS2kOnce) {
+                    const amazonCookies = await collectAmazonCookiesFromCdp(cdp);
+                    if (hasAmazonAuthCookie(amazonCookies)) {
+                        sess.redirectedToS2kOnce = true;
+                        await cdp.send('Page.navigate', { url: 'https://www.amazon.com/sendtokindle' });
+                        await sleep(1200);
+                        await captureFreshFrame(sess);
+                        return;
+                    }
+                }
+
+                // 若长时间未收到新帧，主动补截一帧保证手机画面实时刷新
+                if (!sess.lastFrame || (Date.now() - sess.lastFrameAt > 2500)) {
+                    await captureFreshFrame(sess);
+                }
+            } catch (e) {
+            } finally {
+                checking = false;
+            }
+        }, 1400);
+
+        // 等待首帧就绪（最多 4 秒）
+        for (let i = 0; i < 16 && !sess.lastFrame; i++) {
+            await sleep(250);
+        }
+        if (!sess.lastFrame) {
+            await captureFreshFrame(sess);
+        }
+
+        onUpdate({ event: 'started', status: getKindleAuthStatus() });
+        return {
+            ok: true,
+            sessionId: sess.id,
+            width: REMOTE_VIEW_W,
+            height: REMOTE_VIEW_H,
+            status: getKindleAuthStatus()
+        };
+    } catch (err) {
+        killChromeTree(proc, cdp);
+        setTimeout(() => { try { fs.rmSync(tmpProf, { recursive: true, force: true }); } catch (e) {} }, 500);
+        return { ok: false, error: err.message || '启动 Amazon 登录页失败' };
+    }
+}
+
+function getRemoteKindleFrame() {
+    if (!remoteSession) {
+        return { state: 'closed', frame: null, seq: 0, pageUrl: '', width: REMOTE_VIEW_W, height: REMOTE_VIEW_H, focused: { isInput: false } };
+    }
+    remoteSession.lastActivity = Date.now();
     return {
-        ok: true,
-        started: true,
-        message: '已在电脑打开 Amazon 官方 Send to Kindle 登录窗口，登录完成后自动保存并同步到手机',
-        status: getKindleAuthStatus()
+        state: remoteSession.state,
+        frame: remoteSession.lastFrame,
+        seq: remoteSession.frameSeq,
+        pageUrl: remoteSession.pageUrl || '',
+        width: remoteSession.width,
+        height: remoteSession.height,
+        focused: remoteSession.focused || { isInput: false }
     };
+}
+
+async function sendRemoteKindleInput(payload = {}) {
+    const sess = remoteSession;
+    if (!sess || sess.state !== 'active' || !sess.cdp || sess.cdp.closed) {
+        return { ok: false, state: sess ? sess.state : 'closed', error: '登录会话已结束，请重新打开' };
+    }
+    sess.lastActivity = Date.now();
+    const cdp = sess.cdp;
+    const action = String(payload.action || '').toLowerCase();
+
+    try {
+        if (action === 'tap') {
+            const x = Math.max(0, Math.min(sess.width - 1, Math.round(Number(payload.x) || 0)));
+            const y = Math.max(0, Math.min(sess.height - 1, Math.round(Number(payload.y) || 0)));
+            await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
+            await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+            await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+            await sleep(200);
+            const focused = await inspectFocusedInput(cdp);
+            sess.focused = focused;
+            await captureFreshFrame(sess);
+            return { ok: true, state: sess.state, focused };
+        }
+
+        if (action === 'text') {
+            // 严禁记录 payload.text 到任何日志
+            const text = String(payload.text || '');
+            if (payload.clearFirst) {
+                await cdp.evalJs(`(() => {
+                    const el = document.activeElement;
+                    if (el && ('value' in el)) {
+                        el.value = '';
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                })()`);
+            }
+            if (text) {
+                await cdp.send('Input.insertText', { text });
+            }
+            if (payload.submit) {
+                await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+                await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+            }
+            await sleep(220);
+            await captureFreshFrame(sess);
+            return { ok: true, state: sess.state };
+        }
+
+        if (action === 'key') {
+            const k = String(payload.key || '');
+            if (k === 'Backspace') {
+                await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
+                await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
+            } else if (k === 'Enter') {
+                await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+                await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+            } else if (k === 'Clear') {
+                await cdp.evalJs(`(() => {
+                    const el = document.activeElement;
+                    if (el && ('value' in el)) {
+                        el.value = '';
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                })()`);
+            }
+            await sleep(180);
+            await captureFreshFrame(sess);
+            return { ok: true, state: sess.state };
+        }
+
+        if (action === 'scroll') {
+            const dy = Math.max(-600, Math.min(600, Number(payload.dy) || 220));
+            await cdp.send('Input.dispatchMouseEvent', {
+                type: 'mouseWheel',
+                x: Math.round(sess.width / 2),
+                y: Math.round(sess.height / 2),
+                deltaX: 0,
+                deltaY: dy
+            });
+            await sleep(220);
+            await captureFreshFrame(sess);
+            return { ok: true, state: sess.state };
+        }
+
+        if (action === 'reload') {
+            await cdp.send('Page.reload', { ignoreCache: false });
+            await sleep(400);
+            await captureFreshFrame(sess);
+            return { ok: true, state: sess.state };
+        }
+
+        if (action === 'back') {
+            await cdp.evalJs('history.back()');
+            await sleep(300);
+            await captureFreshFrame(sess);
+            return { ok: true, state: sess.state };
+        }
+
+        return { ok: false, error: '不支持的操作类型' };
+    } catch (err) {
+        return { ok: false, state: sess.state, error: err.message || '操作失败' };
+    }
+}
+
+async function confirmRemoteKindleAuth() {
+    const sess = remoteSession;
+    if (!sess || sess.state !== 'active' || !sess.cdp || sess.cdp.closed) {
+        return { ok: false, error: '当前没有运行中的 Amazon 登录窗口，请先打开登录页' };
+    }
+    sess.lastActivity = Date.now();
+    try {
+        let amazonCookies = await collectAmazonCookiesFromCdp(sess.cdp);
+        if (!hasAmazonAuthCookie(amazonCookies)) {
+            return { ok: false, error: '尚未检测到 Amazon 登录凭证，请确认已在上方页面完成登录' };
+        }
+        // 若当前不在 sendtokindle 页，顺带跳转一次拿全 Send to Kindle 所需的全部 Cookie
+        if (!/amazon\.[^/]+\/(gp\/)?sendtokindle/i.test(sess.pageUrl || '')) {
+            await sess.cdp.send('Page.navigate', { url: 'https://www.amazon.com/sendtokindle' });
+            await sleep(2800);
+            const refreshed = await collectAmazonCookiesFromCdp(sess.cdp);
+            if (refreshed.length >= amazonCookies.length) amazonCookies = refreshed;
+        }
+        finalizeRemoteAuthSuccess(sess, amazonCookies, 'remote');
+        return { ok: true, authorized: true, cookieCount: amazonCookies.length, status: getKindleAuthStatus() };
+    } catch (err) {
+        return { ok: false, error: err.message || '保存授权失败，请重试' };
+    }
 }
 
 module.exports = {
@@ -713,7 +1234,11 @@ module.exports = {
     sendFilesToKindle,
     probeKindleAuth,
     importKindleCookies,
-    startBrowserKindleAuth,
+    startRemoteKindleAuth,
+    getRemoteKindleFrame,
+    sendRemoteKindleInput,
+    confirmRemoteKindleAuth,
+    stopRemoteKindleAuth,
     clearKindleAuth,
     parseCookieInput
 };

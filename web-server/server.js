@@ -456,9 +456,44 @@ async function handleApi(req, res, urlObj) {
         }
         return sendJson(res, 200, Object.assign({ ok: true }, engine.getTransferStatus()));
     }
-    if (p === '/api/kindle/auth-browser' && method === 'POST') {
-        const r = await engine.startKindleBrowserAuth();
+    if (p === '/api/kindle/auth-remote/start' && method === 'POST') {
+        const r = await engine.startKindleRemoteAuth();
         return sendJson(res, r.ok ? 200 : 400, r);
+    }
+    if (p === '/api/kindle/auth-remote/frame' && method === 'GET') {
+        const f = engine.getKindleRemoteFrame();
+        const focusedType = (f.focused && f.focused.isInput) ? String(f.focused.type || 'text').replace(/[^a-z0-9_-]/gi, '') : 'none';
+        const headers = {
+            'Cache-Control': 'no-store',
+            'X-Auth-State': String(f.state || 'closed'),
+            'X-Frame-Seq': String(f.seq || 0),
+            'X-View-Width': String(f.width || 390),
+            'X-View-Height': String(f.height || 580),
+            'X-Focused-Type': focusedType
+        };
+        if (f.frame && Buffer.isBuffer(f.frame) && f.frame.length > 0 && f.state === 'active') {
+            headers['Content-Type'] = 'image/jpeg';
+            headers['Content-Length'] = f.frame.length;
+            res.writeHead(200, headers);
+            res.end(f.frame);
+            return;
+        }
+        res.writeHead(204, headers);
+        res.end();
+        return;
+    }
+    if (p === '/api/kindle/auth-remote/input' && method === 'POST') {
+        const body = await readJsonBody(req, 16 * 1024);
+        const r = await engine.sendKindleRemoteInput(body);
+        return sendJson(res, r.ok ? 200 : 400, r);
+    }
+    if (p === '/api/kindle/auth-remote/confirm' && method === 'POST') {
+        const r = await engine.confirmKindleRemoteAuth();
+        return sendJson(res, r.ok ? 200 : 400, r);
+    }
+    if (p === '/api/kindle/auth-remote/stop' && method === 'POST') {
+        const r = engine.stopKindleRemoteAuth();
+        return sendJson(res, 200, r);
     }
     if (p === '/api/kindle/auth-cookies' && method === 'POST') {
         const body = await readJsonBody(req, 512 * 1024);

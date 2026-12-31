@@ -1030,16 +1030,39 @@ async function probeKindleStatus() {
     return Object.assign({}, res, { transfer: getTransferStatus() });
 }
 
-async function startKindleBrowserAuth() {
+async function startKindleRemoteAuth() {
     const pUrl = proxyManager.getProxyUrl() || '';
-    const res = await kindleUpload.startBrowserKindleAuth({
+    const res = await kindleUpload.startRemoteKindleAuth({
         proxyUrl: pUrl,
-        onUpdate: () => {
-            broadcastEvent('transfer', getTransferStatus());
+        onUpdate: (info) => {
+            const ev = info && info.event ? String(info.event) : '';
+            broadcastEvent('transfer', Object.assign(getTransferStatus(), { authEvent: ev }));
         }
     });
-    broadcastEvent('transfer', getTransferStatus());
+    broadcastEvent('transfer', Object.assign(getTransferStatus(), { authEvent: 'started' }));
     return Object.assign({}, res, { transfer: getTransferStatus() });
+}
+
+function getKindleRemoteFrame() {
+    return kindleUpload.getRemoteKindleFrame();
+}
+
+async function sendKindleRemoteInput(payload) {
+    return await kindleUpload.sendRemoteKindleInput(payload);
+}
+
+async function confirmKindleRemoteAuth() {
+    const res = await kindleUpload.confirmRemoteKindleAuth();
+    const tr = getTransferStatus();
+    broadcastEvent('transfer', Object.assign(tr, { authEvent: res && res.ok ? 'authorized' : '' }));
+    return Object.assign({}, res, { transfer: tr });
+}
+
+function stopKindleRemoteAuth() {
+    const res = kindleUpload.stopRemoteKindleAuth();
+    const tr = getTransferStatus();
+    broadcastEvent('transfer', tr);
+    return Object.assign({}, res, { transfer: tr });
 }
 
 async function importKindleCookiesAuth(cookieText) {
@@ -1218,6 +1241,7 @@ function startWifiUploadTask({ bookIds = [], url = '' }) {
 }
 
 function shutdown() {
+    try { kindleUpload.stopRemoteKindleAuth(); } catch (e) {}
     for (const ch of taskChildren.values()) {
         try { ch.kill(); } catch (e) {}
     }
@@ -1241,7 +1265,11 @@ module.exports = {
     syncBooksToCloud,
     getTransferStatus,
     probeKindleStatus,
-    startKindleBrowserAuth,
+    startKindleRemoteAuth,
+    getKindleRemoteFrame,
+    sendKindleRemoteInput,
+    confirmKindleRemoteAuth,
+    stopKindleRemoteAuth,
     importKindleCookiesAuth,
     clearKindleAuthSession,
     saveUploadedEpub,

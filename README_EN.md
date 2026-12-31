@@ -28,7 +28,7 @@ The built-in Z-Library source signs in from the top bar and keeps your session l
 A local Node.js server built for phone browsers, organized into three tabs: **Download**, **Make**, and **Transfer**. You can add it to your iPhone Home Screen from Safari.
 
 - **PIN access**: Protected by your own 6-digit PIN (locks for 5 minutes after 5 wrong tries, remembers signed-in browsers for 30 days).
-- **Standalone Kindle sign-in**: Authorize Send to Kindle right from the Transfer tab—either by opening Amazon's login page on your host PC to capture the session automatically, or by pasting exported Amazon cookies from your phone. No desktop installation required.
+- **In-page mobile Kindle sign-in**: Authorize Send to Kindle right inside the phone sheet—it streams an interactive Amazon login view where you tap and submit your email, password, and OTP directly from your phone, saving the session automatically (with a manual Cookie paste fallback if Chrome/Edge is absent). No desktop installation required.
 - **Custom domain & background startup**: Public releases contain no personal domain, PIN, or tunnel ID. See [docs/TUNNEL_GUIDE.md](docs/TUNNEL_GUIDE.md) for wiring up a Spaceship domain with Cloudflare Tunnel and optional Windows background startup.
 
 ---
@@ -56,7 +56,7 @@ Both packages on [Releases](https://github.com/systemsssx/systemo-ebook/releases
 | Edition | Archive | Size | How to Run | SHA256 |
 | :--- | :--- | :--- | :--- | :--- |
 | Desktop Full | `systemo-ebook-v2.2.0-desktop-win-x64.rar` | `266.7 MiB` (`339` files / `922.5 MB` unpacked) | Launch `EasyPub.exe` | `73AAC5133B620A2844ECA9DF8ABD3B6946815355EC05916571B69472C151910D` |
-| Mobile Server | `systemo-ebook-v2.2.0-server-win-x64.rar` | `181.5 MiB` (`286` files / `666.3 MB` unpacked) | Install Node.js 18+ and run `start-server.cmd` (backend & Pandoc bundled, no Python needed) | `4C39554E7A4703900A901914EB77AB1789DCFB30A578419CFB1546A1E657F861` |
+| Mobile Server | `systemo-ebook-v2.2.0-server-win-x64.rar` | `183.2 MiB` (`276` files / `666.6 MB` unpacked) | Install Node.js 18+ and run `start-server.cmd` (backend & Pandoc bundled, no Python needed) | `3EF6E3A50AB397746E7146CB9F1EEF1CC9E4BFD284FF90D0073D53847E135B59` |
 
 ### Running from Source
 ```powershell

@@ -40,7 +40,7 @@ Z-Library 源接入在顶栏登录，会话留在本机。选书时先找 EPUB �
 适合想直接拿手机操作家里电脑找书、转格式并立刻传到 Apple 图书或 Kindle 的人。界面按手机习惯收成「下载、制作、传输」三栏，可以在 iPhone Safari 里添加到主屏幕全屏打开。
 
 - **登录门禁**：自己设一个 6 位数字 PIN，连续输错 5 次锁定 5 分钟，登录态默认保持 30 天。
-- **Kindle 授权**：不用先装桌面版。在手机「传输」页点授权，可以选在家里电脑弹出 Amazon 官方登录页登完自动保存，或者直接把浏览器导出的 Amazon Cookie 粘贴进去验证保存。
+- **Kindle 授权**：不用先装桌面版。在手机「传输」页点授权，弹窗里会直接显示 Amazon 登录页，在手机上点页面、用下方输入栏填账号密码和验证码，登完后自动保存会话；如果宿主机没装 Chrome 或 Edge，也可以展开底部改用粘贴 Cookie。
 - **公网访问与后台运行**：公开发行包里不带任何预设域名或密码。需要出门用流量连回家里电脑时，按 [手机版域名配置](docs/TUNNEL_GUIDE.md) 用 Spaceship 域名配 Cloudflare Tunnel 穿透就行，另外附带了 Windows 后台开机自启脚本。
 
 ---
@@ -79,7 +79,7 @@ Z-Library 源接入在顶栏登录，会话留在本机。选书时先找 EPUB �
 | 版本 | 文件名 | 大小 | 启动方式 | SHA256 |
 | :--- | :--- | :--- | :--- | :--- |
 | 桌面完整版 | `systemo-ebook-v2.2.0-desktop-win-x64.rar` | `266.7 MiB`（解压 `339` 文件 / `922.5 MB`） | 双击 `EasyPub.exe` | `73AAC5133B620A2844ECA9DF8ABD3B6946815355EC05916571B69472C151910D` |
-| 手机服务器版 | `systemo-ebook-v2.2.0-server-win-x64.rar` | `181.5 MiB`（解压 `286` 文件 / `666.3 MB`） | 装好 Node.js 18+ 后双击 `start-server.cmd`（已内置后端与 Pandoc，不用另装 Python） | `4C39554E7A4703900A901914EB77AB1789DCFB30A578419CFB1546A1E657F861` |
+| 手机服务器版 | `systemo-ebook-v2.2.0-server-win-x64.rar` | `183.2 MiB`（解压 `276` 文件 / `666.6 MB`） | 装好 Node.js 18+ 后双击 `start-server.cmd`（已内置后端与 Pandoc，不用另装 Python） | `3EF6E3A50AB397746E7146CB9F1EEF1CC9E4BFD284FF90D0073D53847E135B59` |
 
 手机服务器版绑定自己域名（Spaceship + Cloudflare Tunnel）和开机后台运行的方法见 [docs/TUNNEL_GUIDE.md](docs/TUNNEL_GUIDE.md)。
 

@@ -7,7 +7,7 @@
 - **手机网页服务端（`web-server/` 与独立压缩包）**：
   - 本地 Node.js 服务加手机端网页（下载、制作、传输三栏），支持四套配色、日夜切换、悬浮进度条，以及在 iPhone Safari 添加到主屏幕全屏使用。
   - 传输页保留本地分享（iOS 系统分享进 Apple 图书或直接下载）、Send to Kindle 和局域网 WiFi 三种方式。
-  - 手机端加入独立的 Kindle 授权入口（传输页和设置抽屉里都能点开），支持在电脑弹出 Amazon 官方登录页自动保存，也支持在手机上直接粘贴 Cookie 验证保存，不再依赖先装桌面版。
+  - 手机端加入独立的 Kindle 授权入口（传输页和设置抽屉里都能点开），弹窗内直接调出可点击交互的 Amazon 登录页，在手机上完成登录与验证后自动保存会话（也保留底部粘贴 Cookie 备用），不再依赖先装桌面版。
   - 自带 6 位 PIN 访问门禁（防爆破锁定 + 30 天滑动会话）与后台开机自启脚本，公开包不含个人域名与密码，并补充了 Spaceship + Cloudflare Tunnel 的内网穿透配置说明（[docs/TUNNEL_GUIDE.md](docs/TUNNEL_GUIDE.md)）。
 - **Z-Library 精校源支持 AZW3 / MOBI 本地拆解（双端同步）**：
   - 新增纯标准库 Kindle 解包脚本 `kindle_unpack.py`，不用装 Calibre，本地拆解 AZW3（KF8）、MOBI6/7、双格式 MOBI 和 PalmDOC，提取正文、目录和原书封面；遇到带 DRM 加密的文件会直接提示。

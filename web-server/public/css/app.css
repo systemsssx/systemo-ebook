@@ -832,6 +832,10 @@ html[data-theme-group="dark"] .nav-tab.is-active {
   transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+.sheet-card.is-tall {
+  max-height: 92dvh;
+}
+
 .sheet-backdrop.is-open .sheet-card {
   transform: translate3d(0, 0, 0);
 }
@@ -1018,6 +1022,113 @@ html[data-theme-group="dark"] .palette-opt.is-active {
   white-space: pre-wrap;
   max-height: 100px;
   overflow-y: auto;
+}
+
+/* ── 手机页内实时 Amazon 登录窗口 ──────────────────────────────────────────── */
+.k-remote-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.k-remote-stage {
+  position: relative;
+  width: min(100%, 312px);
+  margin: 0 auto;
+  aspect-ratio: 390 / 580;
+  border-radius: 10px;
+  border: 1px solid var(--rule-outer);
+  background: #FFFFFF;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+.k-remote-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.k-remote-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  text-align: center;
+  background: rgba(250, 247, 241, 0.92);
+  color: var(--ink-body);
+  font-size: 13px;
+}
+
+html[data-theme-group="dark"] .k-remote-overlay {
+  background: rgba(32, 28, 25, 0.92);
+}
+
+.k-tap-dot {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  margin-top: -11px;
+  border-radius: 50%;
+  border: 2px solid var(--accent-focus);
+  background: rgba(184, 146, 90, 0.28);
+  pointer-events: none;
+  animation: kTapFade 0.42s ease-out forwards;
+}
+
+@keyframes kTapFade {
+  0% { transform: scale(0.55); opacity: 0.95; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+.k-input-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.k-input-bar .field-input {
+  flex: 1;
+  height: 38px;
+  padding: 0 10px;
+}
+
+.k-remote-tools {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.k-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--rule-soft);
+  background: var(--bg-slot);
+  color: var(--ink-body);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.k-tool-btn:active {
+  transform: scale(0.95);
+}
+
+.k-tool-btn.is-danger {
+  color: var(--sem-err);
 }
 
 /* ── 顶部轻量 Toast ────────────────────────────────────────────────────────── */

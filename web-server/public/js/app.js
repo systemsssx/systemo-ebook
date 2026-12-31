@@ -55,7 +55,19 @@
     wifiUrlInput: '',
     draft: null,         // 当前在「制作」页编辑的 TXT 草稿
     makeBusy: false,
-    activeSheet: null,   // null | 'settings' | 'tasks' | 'linovelib'
+    activeSheet: null,   // null | 'settings' | 'tasks' | 'linovelib' | 'kindle-auth'
+    kindleRemote: {
+      active: false,
+      starting: false,
+      timer: 0,
+      inFlight: false,
+      lastSeq: 0,
+      lastBlobUrl: '',
+      viewW: 390,
+      viewH: 580,
+      focusedType: 'none',
+      showSecret: false
+    },
     lnInfo: null,
     lnSelectedVols: new Set(),
     dismissedTaskId: null,
@@ -359,9 +371,18 @@
     });
     es.addEventListener('transfer', (e) => {
       try {
-        state.transfer = JSON.parse(e.data);
+        const data = JSON.parse(e.data);
+        state.transfer = data;
         renderTransferStage();
-        if (state.activeSheet === 'kindle-auth') renderKindleAuthSheet();
+        if (state.activeSheet === 'kindle-auth') {
+          if (data && data.authEvent === 'authorized' && data.kindleReady) {
+            stopKindleRemoteSession(false);
+            closeSheet();
+            showToast('Kindle 授权成功，现在可以直接发书了');
+          } else if (!state.kindleRemote.active && !state.kindleRemote.starting) {
+            renderKindleAuthSheet();
+          }
+        }
         if (state.activeSheet === 'settings') renderSettingsSheet();
       } catch {}
     });
@@ -945,12 +966,12 @@
       )
     ));
 
-    // ② Kindle 传书（独立持久化会话，同时兼容桌面版授权；自带一键授权入口）
+    // ② Kindle 传书（独立持久化会话，支持手机页内直接登录 Amazon）
     const kst = (state.transfer && state.transfer.kindleStatus) || {};
     const kindleReady = Boolean(state.transfer && state.transfer.kindleReady);
     const kindleSub = kindleReady
-      ? (kst.source === 'desktop' ? '已复用电脑端授权 · 推送至 Kindle 云端' : '已授权 Amazon · 推送至 Kindle 云端')
-      : (kst.authRunning ? '电脑授权窗口已打开，登录后自动生效…' : '未授权或已过期 · 点「授权」登录 Amazon');
+      ? (kst.source === 'desktop' ? '已复用电脑端授权 · 可推送' : '已授权 Amazon · 可推送')
+      : '未授权 · 点右侧登录 Amazon';
     chCard.appendChild(el('div', { className: 'list-row' },
       el('div', { className: 'row-icon', html: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="9" y1="18" x2="15" y2="18"/></svg>' }),
       el('div', { className: 'row-main' },
@@ -1031,8 +1052,12 @@
 
   // ── 统一底部滑出抽屉（设置 / 进度记录 / 轻小说分卷） ────────────────────────
   function openSheet(name, titleText, buildBodyFn) {
+    if (state.activeSheet === 'kindle-auth' && name !== 'kindle-auth') {
+      stopKindleRemoteSession(true);
+    }
     state.activeSheet = name;
     const card = $('sheetCard');
+    card.classList.toggle('is-tall', name === 'kindle-auth');
     clearEl(card);
     card.appendChild(el('div', { className: 'sheet-head' },
       el('h2', { className: 'sheet-title', text: titleText }),
@@ -1053,38 +1078,74 @@
   }
 
   function closeSheet() {
+    if (state.activeSheet === 'kindle-auth' || state.kindleRemote.active || state.kindleRemote.starting) {
+      stopKindleRemoteSession(true);
+    }
     state.activeSheet = null;
+    $('sheetCard').classList.remove('is-tall');
     const bd = $('sheetBackdrop');
     bd.classList.remove('is-open');
     bd.setAttribute('aria-hidden', 'true');
   }
 
-  // ── 抽屉 0：Kindle 授权（支持电脑官方登录窗一键捕获 & 手机远程 Cookie 验证）──
+  function stopKindleRemoteSession(notifyServer = true) {
+    const kr = state.kindleRemote;
+    const wasRunning = kr.active || kr.starting;
+    if (kr.timer) {
+      clearInterval(kr.timer);
+      kr.timer = 0;
+    }
+    if (kr.lastBlobUrl) {
+      try { URL.revokeObjectURL(kr.lastBlobUrl); } catch {}
+      kr.lastBlobUrl = '';
+    }
+    kr.active = false;
+    kr.starting = false;
+    kr.inFlight = false;
+    kr.lastSeq = 0;
+    kr.focusedType = 'none';
+    if (notifyServer && wasRunning) {
+      fetch('/api/kindle/auth-remote/stop', {
+        method: 'POST',
+        credentials: 'same-origin',
+        keepalive: true
+      }).catch(() => {});
+    }
+  }
+
+  // ── 抽屉 0：Kindle 授权（手机页内实时 Amazon 登录窗 + 备用 Cookie 粘贴）──────
   function openKindleAuthSheet() { renderKindleAuthSheet(); }
 
   function renderKindleAuthSheet() {
     let clearArmed = false;
+    stopKindleRemoteSession(false);
+
     openSheet('kindle-auth', 'Kindle 传书授权', (body) => {
       const kst = (state.transfer && state.transfer.kindleStatus) || {};
       const ready = Boolean(state.transfer && state.transfer.kindleReady);
       const statusText = ready
-        ? (kst.source === 'desktop' ? '已复用电脑端授权' : '已授权 · 独立会话')
-        : (kst.authRunning ? '等待电脑窗口登录…' : '未授权或已过期');
+        ? (kst.source === 'desktop' ? '已复用电脑端授权' : '已授权')
+        : '未授权';
 
+      const statusSpan = el('span', {
+        style: { color: ready ? 'var(--sem-ok)' : 'var(--ink-faint)' },
+        text: statusText
+      });
       const logBox = el('div', { className: 'log-pre hidden' });
       const setLog = (t) => { logBox.textContent = t; logBox.classList.toggle('hidden', !t); };
 
+      // 顶部状态 + 检测 / 清除
       const topSec = el('div', { className: 'sheet-sec' });
       topSec.appendChild(el('div', { className: 'sheet-sec-title' },
         el('span', { text: 'Amazon Send to Kindle' }),
-        el('span', { style: { color: ready ? 'var(--sem-ok)' : 'var(--ink-faint)' }, text: statusText })
+        statusSpan
       ));
 
       const probeBtn = el('button', {
         type: 'button',
         className: 'btn-soft',
-        style: { flex: '1' },
-        text: '在线检测状态',
+        style: { flex: '1', height: '32px', fontSize: '12.5px' },
+        text: '检测状态',
         onClick: async () => {
           probeBtn.disabled = true;
           setLog('正在连接 amazon.com/sendtokindle 验证当前登录态…');
@@ -1093,10 +1154,14 @@
             if (r && r.transfer) state.transfer = r.transfer;
             renderTransferStage();
             if (r && r.authorized) {
-              setLog('验证通过：当前 Amazon 会话有效，可直接发书');
+              statusSpan.textContent = '已授权';
+              statusSpan.style.color = 'var(--sem-ok)';
+              setLog('当前 Amazon 会话有效，可以直接发书');
               showToast('Kindle 授权有效');
             } else {
-              setLog((r && r.error) || '授权已过期或未登录，请使用下方任一方式重新授权');
+              statusSpan.textContent = '未授权';
+              statusSpan.style.color = 'var(--ink-faint)';
+              setLog((r && r.error) || '授权已过期或未登录，请直接在下方登录 Amazon');
             }
           } catch (e) { setLog(e.message); }
           finally { probeBtn.disabled = false; }
@@ -1106,10 +1171,12 @@
       const clearBtn = el('button', {
         type: 'button',
         className: 'btn-soft is-danger',
+        style: { height: '32px', fontSize: '12.5px' },
         text: '清除授权',
         onClick: async () => {
           if (!clearArmed) { clearArmed = true; clearBtn.textContent = '确认清除'; return; }
           try {
+            stopKindleRemoteSession(true);
             const r = await apiFetch('/api/kindle/logout', { method: 'POST', json: {} });
             if (r && r.transfer) state.transfer = r.transfer;
             renderTransferStage();
@@ -1122,40 +1189,313 @@
       topSec.appendChild(el('div', { className: 'sheet-row' }, probeBtn, clearBtn));
       body.appendChild(topSec);
 
-      // 方式一：电脑弹窗一键授权
-      const winSec = el('div', { className: 'sheet-sec' });
-      winSec.appendChild(el('div', { className: 'sheet-sec-title' },
-        el('span', { text: '方式一 · 在电脑打开官方登录窗' })
-      ));
-      winSec.appendChild(el('div', { className: 'row-sub', text: '在运行服务的电脑弹出 Chrome/Edge 打开 Amazon Send to Kindle，手动完成登录（含验证码/二次验证）后自动保存会话并同步到手机。' }));
-      const openWinBtn = el('button', {
+      // 主区域：手机页内交互 Amazon 登录窗
+      const remoteSec = el('div', { className: 'sheet-sec' });
+      const remoteWrap = el('div', { className: 'k-remote-wrap hidden' });
+      const stage = el('div', { className: 'k-remote-stage' });
+      const img = el('img', { className: 'k-remote-img', alt: 'Amazon 登录画面' });
+      const overlay = el('div', { className: 'k-remote-overlay', text: '正在载入 Amazon 登录页…' });
+      stage.append(img, overlay);
+
+      const textInp = el('input', {
+        className: 'field-input',
+        type: 'text',
+        placeholder: '点上方框后在此输入',
+        autocomplete: 'off',
+        autocorrect: 'off',
+        autocapitalize: 'off',
+        spellcheck: 'false'
+      });
+
+      const eyeBtn = el('button', {
+        type: 'button',
+        className: 'btn-pill hidden',
+        style: { height: '34px', padding: '0 9px' },
+        text: '显示',
+        onClick: () => {
+          state.kindleRemote.showSecret = !state.kindleRemote.showSecret;
+          applyFocusedInputStyle(state.kindleRemote.focusedType);
+        }
+      });
+
+      function applyFocusedInputStyle(ft, placeholderText) {
+        const t = String(ft || 'none').toLowerCase();
+        state.kindleRemote.focusedType = t;
+        const isPwd = t === 'password';
+        eyeBtn.classList.toggle('hidden', !isPwd);
+        eyeBtn.textContent = state.kindleRemote.showSecret ? '隐藏' : '显示';
+        const wantType = isPwd
+          ? (state.kindleRemote.showSecret ? 'text' : 'password')
+          : (t === 'email' ? 'email' : (t === 'tel' || t === 'number' ? 'tel' : 'text'));
+        if (textInp.type !== wantType) textInp.type = wantType;
+        if (placeholderText) {
+          textInp.placeholder = placeholderText;
+        } else if (isPwd) {
+          textInp.placeholder = '输入 Amazon 密码';
+        } else if (t === 'email') {
+          textInp.placeholder = '输入 Amazon 邮箱或手机号';
+        } else if (t === 'tel' || t === 'number') {
+          textInp.placeholder = '输入验证码';
+        } else {
+          textInp.placeholder = '点上方框后在此输入';
+        }
+      }
+
+      async function sendInputAction(payload) {
+        if (!state.kindleRemote.active) return null;
+        try {
+          const r = await apiFetch('/api/kindle/auth-remote/input', { json: payload });
+          if (r && r.focused && r.focused.isInput) {
+            applyFocusedInputStyle(r.focused.type, r.focused.placeholder ? `输入：${r.focused.placeholder}` : '');
+          }
+          pollFrameOnce(true);
+          return r;
+        } catch (e) {
+          setLog(e.message || '操作失败');
+          return null;
+        }
+      }
+
+      async function submitDockedText(pressEnter) {
+        const val = textInp.value;
+        if (!val && !pressEnter) return;
+        textInp.value = '';
+        if (val) {
+          await sendInputAction({ action: 'text', text: val, submit: Boolean(pressEnter) });
+        } else if (pressEnter) {
+          await sendInputAction({ action: 'key', key: 'Enter' });
+        }
+      }
+
+      textInp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitDockedText(true);
+        }
+      });
+
+      const fillBtn = el('button', {
+        type: 'button',
+        className: 'btn-soft',
+        style: { height: '38px', padding: '0 11px', fontSize: '12.5px' },
+        text: '填入',
+        onClick: () => submitDockedText(false)
+      });
+
+      const goBtn = el('button', {
         type: 'button',
         className: 'btn-primary',
-        style: { width: '100%', height: '38px' },
-        text: kst.authRunning ? '电脑授权窗口已打开（等待登录完成）' : '在电脑打开 Amazon 登录窗',
+        style: { height: '38px', padding: '0 13px', fontSize: '12.5px' },
+        text: '提交',
+        onClick: () => submitDockedText(true)
+      });
+
+      const inputBar = el('div', { className: 'k-input-bar' }, textInp, eyeBtn, fillBtn, goBtn);
+
+      // 画面点击与滑动手势映射
+      let ptrStart = null;
+      stage.addEventListener('pointerdown', (e) => {
+        if (!state.kindleRemote.active) return;
+        ptrStart = { x: e.clientX, y: e.clientY, t: Date.now() };
+      });
+      stage.addEventListener('pointerup', async (e) => {
+        if (!ptrStart || !state.kindleRemote.active) return;
+        const dx = e.clientX - ptrStart.x;
+        const dy = e.clientY - ptrStart.y;
+        ptrStart = null;
+
+        if (Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx)) {
+          await sendInputAction({ action: 'scroll', dy: Math.round(-dy * 1.4) });
+          return;
+        }
+        const rect = stage.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const relY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        const vx = Math.round(relX * (state.kindleRemote.viewW || 390));
+        const vy = Math.round(relY * (state.kindleRemote.viewH || 580));
+
+        const dot = el('span', {
+          className: 'k-tap-dot',
+          style: { left: `${(relX * 100).toFixed(2)}%`, top: `${(relY * 100).toFixed(2)}%` }
+        });
+        stage.appendChild(dot);
+        setTimeout(() => dot.remove(), 440);
+
+        const r = await sendInputAction({ action: 'tap', x: vx, y: vy });
+        if (r && r.focused && r.focused.isInput) {
+          try { textInp.focus(); } catch {}
+        }
+      });
+      stage.addEventListener('pointercancel', () => { ptrStart = null; });
+
+      const toolsRow = el('div', { className: 'k-remote-tools' },
+        el('button', { type: 'button', className: 'k-tool-btn', text: '退格', onClick: () => sendInputAction({ action: 'key', key: 'Backspace' }) }),
+        el('button', { type: 'button', className: 'k-tool-btn', text: '清空', onClick: () => sendInputAction({ action: 'key', key: 'Clear' }) }),
+        el('button', { type: 'button', className: 'k-tool-btn', text: '上滑', onClick: () => sendInputAction({ action: 'scroll', dy: -220 }) }),
+        el('button', { type: 'button', className: 'k-tool-btn', text: '下滑', onClick: () => sendInputAction({ action: 'scroll', dy: 220 }) }),
+        el('button', { type: 'button', className: 'k-tool-btn', text: '后退', onClick: () => sendInputAction({ action: 'back' }) }),
+        el('button', { type: 'button', className: 'k-tool-btn', text: '刷新', onClick: () => sendInputAction({ action: 'reload' }) })
+      );
+
+      const confirmBtn = el('button', {
+        type: 'button',
+        className: 'btn-soft',
+        style: { width: '100%', height: '34px', fontSize: '12.5px' },
+        text: '我已在上方完成登录，保存授权',
         onClick: async () => {
-          openWinBtn.disabled = true;
-          setLog('正在宿主机打开 Chrome/Edge 授权窗口…');
+          confirmBtn.disabled = true;
+          confirmBtn.textContent = '正在读取登录凭证…';
+          setLog('');
           try {
-            const r = await apiFetch('/api/kindle/auth-browser', { method: 'POST', json: {} });
+            const r = await apiFetch('/api/kindle/auth-remote/confirm', { method: 'POST', json: {} });
             if (r && r.transfer) state.transfer = r.transfer;
             renderTransferStage();
-            setLog(r.message || '已在电脑打开登录窗，登录完成后此处会自动刷新为「已授权」');
-            showToast('已在电脑打开 Amazon 登录窗');
+            if (r && r.ok) {
+              stopKindleRemoteSession(false);
+              closeSheet();
+              showToast('Kindle 授权成功，现在可以直接发书了');
+            } else {
+              setLog((r && r.error) || '暂未检测到登录凭证，请确认已登录 Amazon');
+            }
           } catch (e) {
-            setLog(e.message || '启动授权窗口失败');
-            openWinBtn.disabled = false;
+            setLog(e.message || '保存失败');
+          } finally {
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = '我已在上方完成登录，保存授权';
           }
         }
       });
-      winSec.appendChild(openWinBtn);
-      body.appendChild(winSec);
 
-      // 方式二：手机远程粘贴 Amazon Cookie
+      remoteWrap.append(stage, inputBar, toolsRow, confirmBtn);
+
+      async function pollFrameOnce(forceNow = false) {
+        const kr = state.kindleRemote;
+        if (!kr.active || state.activeSheet !== 'kindle-auth') return;
+        if (kr.inFlight && !forceNow) return;
+        kr.inFlight = true;
+        try {
+          const resp = await fetch(`/api/kindle/auth-remote/frame?t=${Date.now()}`, {
+            credentials: 'same-origin',
+            cache: 'no-store'
+          });
+          if (resp.status === 401) {
+            stopKindleRemoteSession(false);
+            showAuthGate();
+            return;
+          }
+          const st = resp.headers.get('X-Auth-State') || 'closed';
+          const seq = parseInt(resp.headers.get('X-Frame-Seq') || '0', 10) || 0;
+          const vw = parseInt(resp.headers.get('X-View-Width') || '390', 10) || 390;
+          const vh = parseInt(resp.headers.get('X-View-Height') || '580', 10) || 580;
+          const ft = resp.headers.get('X-Focused-Type') || 'none';
+          kr.viewW = vw;
+          kr.viewH = vh;
+          stage.style.aspectRatio = `${vw} / ${vh}`;
+
+          if (ft && ft !== 'none' && ft !== kr.focusedType && document.activeElement !== textInp) {
+            applyFocusedInputStyle(ft);
+          }
+
+          if (st === 'authorized') {
+            stopKindleRemoteSession(false);
+            try {
+              const s = await apiFetch('/api/kindle/status');
+              if (s && s.kindleStatus) state.transfer = s;
+            } catch {}
+            renderTransferStage();
+            closeSheet();
+            showToast('Kindle 授权成功，现在可以直接发书了');
+            return;
+          }
+          if (st === 'closed') {
+            stopKindleRemoteSession(false);
+            overlay.textContent = '登录会话已超时关闭，请点下方重新打开';
+            overlay.classList.remove('hidden');
+            startBtn.classList.remove('hidden');
+            startBtn.disabled = false;
+            startBtn.textContent = '重新打开 Amazon 登录页';
+            return;
+          }
+          if (resp.status === 200 && seq !== kr.lastSeq) {
+            const blob = await resp.blob();
+            if (!kr.active) return;
+            const nextUrl = URL.createObjectURL(blob);
+            const prevUrl = kr.lastBlobUrl;
+            kr.lastBlobUrl = nextUrl;
+            kr.lastSeq = seq;
+            img.src = nextUrl;
+            overlay.classList.add('hidden');
+            if (prevUrl) {
+              setTimeout(() => { try { URL.revokeObjectURL(prevUrl); } catch {} }, 300);
+            }
+          }
+        } catch (e) {
+          // 忽略单帧网络波动
+        } finally {
+          kr.inFlight = false;
+        }
+      }
+
+      async function startRemoteSession() {
+        const kr = state.kindleRemote;
+        if (kr.starting || kr.active) return;
+        kr.starting = true;
+        kr.showSecret = false;
+        startBtn.disabled = true;
+        startBtn.textContent = '正在启动 Amazon 登录页…';
+        remoteWrap.classList.remove('hidden');
+        overlay.textContent = '正在连接 Amazon，首次加载约 2–4 秒…';
+        overlay.classList.remove('hidden');
+        setLog('');
+        try {
+          const r = await apiFetch('/api/kindle/auth-remote/start', { method: 'POST', json: {} });
+          if (state.activeSheet !== 'kindle-auth') {
+            stopKindleRemoteSession(true);
+            return;
+          }
+          if (r && r.transfer) state.transfer = r.transfer;
+          kr.starting = false;
+          kr.active = true;
+          kr.viewW = r.width || 390;
+          kr.viewH = r.height || 580;
+          stage.style.aspectRatio = `${kr.viewW} / ${kr.viewH}`;
+          startBtn.classList.add('hidden');
+          statusSpan.textContent = '登录中（完成后自动保存）';
+          statusSpan.style.color = 'var(--sem-warn)';
+          await pollFrameOnce(true);
+          kr.timer = setInterval(() => pollFrameOnce(false), 550);
+        } catch (e) {
+          kr.starting = false;
+          kr.active = false;
+          remoteWrap.classList.add('hidden');
+          startBtn.classList.remove('hidden');
+          startBtn.disabled = false;
+          startBtn.textContent = '重试打开 Amazon 登录页';
+          setLog(e.message || '启动 Amazon 登录页失败（可开启设置中的加速节点后重试）');
+        }
+      }
+
+      const startBtn = el('button', {
+        type: 'button',
+        className: 'btn-primary',
+        style: { width: '100%', height: '38px' },
+        text: ready ? '在手机内重新登录 Amazon' : '在手机内打开 Amazon 登录页',
+        onClick: startRemoteSession
+      });
+
+      remoteSec.appendChild(el('div', { className: 'sheet-sec-title' },
+        el('span', { text: '手机页内直接登录 Amazon' })
+      ));
+      remoteSec.appendChild(el('div', { className: 'row-sub', style: { whiteSpace: 'normal', lineHeight: '1.45' }, text: '点击画面操作，需要填邮箱/密码/验证码时用下方输入栏提交，登录成功后自动保存并关闭。' }));
+      remoteSec.append(startBtn, remoteWrap);
+      body.appendChild(remoteSec);
+
+      // 备用方式：粘贴 Amazon Cookie
       const ckSec = el('div', { className: 'sheet-sec' });
       const ckInp = el('textarea', {
         className: 'field-textarea',
-        style: { minHeight: '90px' },
+        style: { minHeight: '80px' },
         placeholder: '粘贴从浏览器导出的 amazon.com Cookie（支持 Cookie-Editor JSON、Netscape cookies.txt 或 Cookie 请求头）'
       });
       const ckBtn = el('button', {
@@ -1173,8 +1513,9 @@
             if (r && r.transfer) state.transfer = r.transfer;
             renderTransferStage();
             if (r && r.ok) {
+              stopKindleRemoteSession(true);
+              closeSheet();
               showToast('Kindle Cookie 授权成功');
-              renderKindleAuthSheet();
             } else {
               setLog((r && r.error) || 'Cookie 验证未通过');
             }
@@ -1182,12 +1523,17 @@
           finally { ckBtn.disabled = false; }
         }
       });
-      ckSec.appendChild(el('details', { className: 'fold-box', open: !kst.hasBrowser },
-        el('summary', {}, el('span', { text: '方式二 · 纯手机粘贴 Amazon Cookie 授权' }), el('span', { style: { fontSize: '12px', color: 'var(--ink-faint)' }, text: '展开' })),
+      ckSec.appendChild(el('details', { className: 'fold-box', open: kst.hasBrowser === false },
+        el('summary', {}, el('span', { text: '备用：粘贴 Amazon Cookie 授权' }), el('span', { style: { fontSize: '12px', color: 'var(--ink-faint)' }, text: '展开' })),
         el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' } }, ckInp, ckBtn)
       ));
       body.appendChild(ckSec);
       body.appendChild(logBox);
+
+      // 未授权且宿主机有 Chrome 时，打开弹窗直接自动载入 Amazon 登录页
+      if (!ready && kst.hasBrowser !== false) {
+        startRemoteSession();
+      }
     });
   }
 
@@ -1637,6 +1983,12 @@
         if (!state.eventSource || state.eventSource.readyState === EventSource.CLOSED) {
           connectEventSource();
         }
+      }
+    });
+
+    window.addEventListener('pagehide', () => {
+      if (state.kindleRemote.active || state.kindleRemote.starting) {
+        stopKindleRemoteSession(true);
       }
     });
   }
