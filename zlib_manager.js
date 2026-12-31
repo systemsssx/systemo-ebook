@@ -232,10 +232,12 @@ function scoreAndPickTop2(rawBooks, rawQueryTitle, rawQueryAuthor = '', limit = 
         if (!byId.has(b.id)) byId.set(b.id, b);
     }
 
+const SUPPORTED_REFLOW_EXTS = new Set(['epub', 'txt', 'azw3', 'mobi', 'kf8', 'azw']);
+
     const candidates = [];
     for (const b of byId.values()) {
         const ext = String(b.extension || '').toLowerCase().trim();
-        if (ext !== 'epub' && ext !== 'txt') continue;
+        if (!SUPPORTED_REFLOW_EXTS.has(ext)) continue;
 
         const rawName = String(b.name || '').trim();
         if (!rawName) continue;
@@ -425,8 +427,8 @@ function scoreAndPickTop2(rawBooks, rawQueryTitle, rawQueryAuthor = '', limit = 
                 score -= 22; // 明显残本/试读样章
             } else if (medianBytes >= 400 * 1024 && c.sizeBytes < medianBytes * 0.22) {
                 score -= 16; // 远低于同书中位大小，大概率缺部/删减
-            } else if (c.ext === 'epub' && c.sizeBytes > 45 * 1024 * 1024) {
-                score -= 6; // 超大 EPUB 常见扫图包或塞满多套字体
+            } else if (c.ext !== 'txt' && c.sizeBytes > 45 * 1024 * 1024) {
+                score -= 6; // 超大电子书包常见扫图包或塞满多套字体
             } else if (medianBytes > 0 && c.sizeBytes >= medianBytes * 0.5 && c.sizeBytes <= medianBytes * 3.0) {
                 score += 10;
             } else {
@@ -436,8 +438,12 @@ function scoreAndPickTop2(rawBooks, rawQueryTitle, rawQueryAuthor = '', limit = 
 
         if (c.ext === 'epub') {
             score += 4; // EPUB 自带规范 TOC 目录与正版封面，拆解重排分章最准
+        } else if (c.ext === 'azw3' || c.ext === 'kf8') {
+            score += 3; // AZW3 (KF8) 底层同为 XHTML + NCX 目录 + 正版封面，重排质量仅次于 EPUB
         } else if (c.ext === 'txt') {
             score += 2; // 纯净 TXT 免拆，带精校基因同样极佳
+        } else if (c.ext === 'mobi' || c.ext === 'azw') {
+            score += 1; // MOBI 可本地拆解 HTML + NCX/filepos 目录并重排
         }
 
         // (D) 语种与简繁匹配（最高 10 分）
@@ -465,7 +471,10 @@ function scoreAndPickTop2(rawBooks, rawQueryTitle, rawQueryAuthor = '', limit = 
         // 精简徽章最多留 3 个
         const uniqBadges = [...new Set(badges)].slice(0, 3);
         if (uniqBadges.length === 0) {
-            uniqBadges.push(c.ext === 'epub' ? 'EPUB 精排' : 'TXT 纯文本');
+            if (c.ext === 'epub') uniqBadges.push('EPUB 精排');
+            else if (c.ext === 'azw3' || c.ext === 'kf8') uniqBadges.push('AZW3 精排');
+            else if (c.ext === 'mobi' || c.ext === 'azw') uniqBadges.push('MOBI 电子书');
+            else uniqBadges.push('TXT 纯文本');
         }
 
         return {
@@ -998,7 +1007,7 @@ function createZlibManager(opts = {}) {
             return { ok: false, needLogin: true, picked: [], status: st, error: 'Z-Library 尚未登录' };
         }
 
-        // 第 1 趟：--exact + --ext epub --ext txt（用 -- 防 - 开头书名被当成 flag）
+        // 第 1 趟：--exact + --ext epub --ext txt（优先最快直出 EPUB/TXT，用 -- 防 - 开头书名被当成 flag）
         const exactArgs = ['search', '--exact', '--ext', 'epub', '--ext', 'txt', '--json', '-n', '30', '--', titlePart];
         const r1 = await runZlib(exactArgs, { timeoutMs: opts.timeoutMs || 18000 });
         let combined = [];
@@ -1017,7 +1026,7 @@ function createZlibManager(opts = {}) {
 
         let evalRes = scoreAndPickTop2(combined, titlePart, authorPart, limit);
 
-        // 第 2 趟兜底：如果 exact 有效高分候选不足 2 条，再做一次非 exact 补召回（应对简繁/标点差异）
+        // 第 2 趟：如果 exact EPUB/TXT 有效高分候选不足 limit 条，做非 exact 补召回（应对简繁/标点差异）
         if (evalRes.picked.length < limit) {
             const broadArgs = ['search', '--ext', 'epub', '--ext', 'txt', '--json', '-n', '30', '--', titlePart];
             const r2 = await runZlib(broadArgs, { timeoutMs: opts.timeoutMs || 18000 });
@@ -1032,7 +1041,58 @@ function createZlibManager(opts = {}) {
             }
         }
 
+        // 第 3 趟：若 EPUB/TXT 仍不足 limit 条，自动补搜 Kindle 格式（AZW3 / MOBI）
+        // 解决 Z-Library 大量中文出版精校书仅有 AZW3/MOBI、无 EPUB/TXT 的问题
+        let usedKindleFallback = false;
+        if (evalRes.picked.length < limit) {
+            usedKindleFallback = true;
+            const kindleExactArgs = ['search', '--exact', '--ext', 'azw3', '--ext', 'mobi', '--json', '-n', '30', '--', titlePart];
+            const r3 = await runZlib(kindleExactArgs, { timeoutMs: opts.timeoutMs || 18000 });
+            if (r3.ok) {
+                const j3 = parseJsonLoose(r3.stdout);
+                if (j3 && Array.isArray(j3.books)) {
+                    combined = combined.concat(j3.books);
+                    evalRes = scoreAndPickTop2(combined, titlePart, authorPart, limit);
+                }
+            } else if (!lastErr) {
+                lastErr = cleanCliError(r3.stderr, r3.stdout);
+            }
+        }
+
+        if (evalRes.picked.length < limit) {
+            const kindleBroadArgs = ['search', '--ext', 'azw3', '--ext', 'mobi', '--json', '-n', '30', '--', titlePart];
+            const r4 = await runZlib(kindleBroadArgs, { timeoutMs: opts.timeoutMs || 18000 });
+            if (r4.ok) {
+                const j4 = parseJsonLoose(r4.stdout);
+                if (j4 && Array.isArray(j4.books)) {
+                    combined = combined.concat(j4.books);
+                    evalRes = scoreAndPickTop2(combined, titlePart, authorPart, limit);
+                }
+            } else if (!lastErr) {
+                lastErr = cleanCliError(r4.stderr, r4.stdout);
+            }
+        }
+
         if (evalRes.picked.length === 0) {
+            // 轻量诊断：检查是否全库仅有 PDF 版，给用户直白解释而非含糊报错
+            let onlyPdfCount = 0;
+            try {
+                const pdfRes = await runZlib(['search', '--exact', '--ext', 'pdf', '--json', '-n', '10', '--', titlePart], { timeoutMs: 10000 });
+                if (pdfRes.ok) {
+                    const jp = parseJsonLoose(pdfRes.stdout);
+                    const pdfBooks = (jp && Array.isArray(jp.books)) ? jp.books : [];
+                    const qNorm = stripQueryPunct(titlePart);
+                    onlyPdfCount = pdfBooks.filter((b) => {
+                        const pNorm = stripQueryPunct(extractPrimaryTitle(b && b.name));
+                        return pNorm && (pNorm === qNorm || pNorm.startsWith(qNorm));
+                    }).length;
+                }
+            } catch (e) {}
+
+            const emptyHint = onlyPdfCount > 0
+                ? `Z-Library 上该书仅有 PDF 版（${onlyPdfCount} 条），暂不自动重排，可改选下方网文源`
+                : '未在 Z-Lib 筛出高匹配可重排版本（EPUB/TXT/AZW3/MOBI），可改选下方网文源';
+
             return {
                 ok: true,
                 hit: false,
@@ -1040,6 +1100,9 @@ function createZlibManager(opts = {}) {
                 queryAuthor: authorPart,
                 picked: [],
                 totalRaw: evalRes.totalRaw,
+                onlyPdfCount,
+                emptyHint,
+                usedKindleFallback,
                 status: st,
                 error: lastErr || ''
             };
@@ -1053,6 +1116,7 @@ function createZlibManager(opts = {}) {
             picked: evalRes.picked,
             totalRaw: evalRes.totalRaw,
             qualifiedCount: evalRes.qualifiedCount,
+            usedKindleFallback,
             status: st
         };
     }
@@ -1107,7 +1171,7 @@ function createZlibManager(opts = {}) {
         if (!savedPath || !fs.existsSync(savedPath)) {
             try {
                 const fresh = fs.readdirSync(destDir)
-                    .filter((f) => /\.(epub|txt)$/i.test(f))
+                    .filter((f) => /\.(epub|txt|azw3|mobi|kf8|azw)$/i.test(f))
                     .map((f) => {
                         const full = path.join(destDir, f);
                         const st = fs.statSync(full);

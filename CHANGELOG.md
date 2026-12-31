@@ -1,5 +1,24 @@
 # 更新日志
 
+## v2.2.0（2026-12-31）— 双版本同步发布（桌面版 + 手机服务器版）· AZW3/MOBI 本地拆解 · Kindle 独立授权
+
+### 新增
+
+- **全新「手机 PWA 服务器版」（`web-server/` 与独立开箱包）**：
+  - 零外部 npm 依赖 Node.js 服务端 + 极简三栏移动端 PWA（**下载 · 制作 · 传输**），支持 4 套书房配色、日夜切换、悬浮实时进度条与 iPhone 主屏幕全屏安装；
+  - 传输页精简保留三大核心通道：**本地分享（iOS 系统分享直入 Apple 图书/文件 + 直下）**、**Send to Kindle 独立授权传书** 与 **WiFi 传输（折叠）**；
+  - 手机端新增完整 **Kindle 独立授权** 入口（「传输」页与设置抽屉均可进入），支持「在电脑弹出 Amazon 官方登录窗自动捕获会话」与「纯手机远程粘贴 Amazon Cookie 验证保存」，完全脱离对桌面版的强依赖；
+  - 内置自定义 6 位 PIN 门禁（`scrypt` 哈希 + 防爆破锁定 + 30 天滑动 `HttpOnly Secure` Cookie），附带通用零黑框开机后台守护脚本 `daemon_hidden.pyw`、`start-server.cmd`、`install-autostart.ps1` 与 **Spaceship + Cloudflare Tunnel 内网穿透完整指南**（[docs/TUNNEL_GUIDE.md](docs/TUNNEL_GUIDE.md)）。
+- **精校源 Pro Max 全格式升级（桌面端 + 手机端同步）**：
+  - 新增零依赖纯 Python 标准库 Kindle 解包器 `kindle_unpack.py`，无需安装 Calibre 即可本地解包 `AZW3 (KF8)`、`MOBI6/7`、双格式 `Combo MOBI+KF8` 与 PalmDOC，完整支持 PalmDOC LZ77 / HuffCDIC 解压、DRM 显式检测拦截、NCX / `filepos` 目录锚点与原书高清封面提取；
+  - `zlib_manager.js` 升级为三段式智能补召回：优先秒查 `EPUB + TXT`（命中即返零额外耗时），候选不足 2 本时自动补搜 `AZW3 + MOBI` 并统一按 `EPUB > AZW3 > TXT > MOBI` 评分；全库仅存 `PDF` 时明确提示原因。
+
+### 修复
+
+- **彻底修复电子书拆解重排后章节名重复出现两遍的问题**：在 `epub_to_txt.py` 与 `epub_generator.py` 双端引入章节首行归一化去重，兼容中阿数字差异（`第1章` ↔ `第一章`）、空格/标点/BOM 差异、两行拆分标题（`<h2>第一章</h2><h1>副题</h1>`）与正文连续重复标题，同时严格保护首段之后的正文内容。
+
+---
+
 ## v2.1.0（2026-12-29 · Build `1229174340`）— 精校源 Pro Max（内置 Z-Library）与 EPUB 拆解重排
 
 ### 新增

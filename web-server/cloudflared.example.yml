@@ -1,0 +1,11 @@
+# 复制为 cloudflared.yml（本地命令行方式创建 Tunnel 时使用；Zero Trust 网页面板 Token 方式无需本文件）
+# 详细步骤见：docs/TUNNEL_GUIDE.md
+
+tunnel: YOUR-TUNNEL-UUID-HERE
+credentials-file: C:\Users\YourName\.cloudflared\YOUR-TUNNEL-UUID-HERE.json
+
+ingress:
+  # 把 epub.example.com 替换为你自己在 Spaceship 购买并托管到 Cloudflare 的二级域名
+  - hostname: epub.example.com
+    service: http://127.0.0.1:8766
+  - service: http_status:404

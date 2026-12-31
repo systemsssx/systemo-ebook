@@ -2926,7 +2926,7 @@
                                         renderStepZlibTop();
                                         return;
                                     } else {
-                                        if (proSub) proSub.textContent = 'Z-Library 未匹配到该书的精校版，请改选下方其他书源';
+                                        if (proSub) proSub.textContent = (zlibRes && zlibRes.emptyHint) || 'Z-Library 未匹配到该书的精校版，请改选下方其他书源';
                                     }
                                 } catch (e) {
                                     if (!closed && proSub) proSub.textContent = '检索失败：' + (e && e.message || e);

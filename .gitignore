@@ -51,3 +51,11 @@ library-history.json
 chrome_profile*/
 *_profile/
 _report_work/
+
+# ---- 手机服务器版运行期与个人配置（★ 绝不进仓库） ----
+web-server/.env
+web-server/cloudflared.yml
+web-server/cloudflared.exe
+web-server/data/
+web-server/logs/
+web-server/core/

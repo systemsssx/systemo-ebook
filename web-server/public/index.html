@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme-group="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" id="metaThemeColor" content="#F4EFE6" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="EasyPub" />
+  <title>EasyPub</title>
+  <link rel="manifest" href="/manifest.webmanifest?v=3.5" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=3.5" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=3.5" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=3.5" />
+  <link rel="stylesheet" href="/css/app.css?v=3.2" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+
+    <!-- 极简单行顶栏（46px） -->
+    <header class="top-bar hidden" id="topBar">
+      <div class="top-bar-inner">
+        <div class="top-left">
+          <span class="top-page-title" id="topPageTitle">下载</span>
+          <button type="button" class="conn-indicator" id="btnZlibBadge" title="Z-Library 状态与配额">
+            <span class="status-dot" id="zlibDot"></span>
+            <span id="zlibBadgeText">检测中</span>
+          </button>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="ghost-icon-btn" id="btnOpenTasks" title="后台进度记录" aria-label="后台进度记录">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="9"/></svg>
+            <span class="icon-dot" id="tasksDot"></span>
+          </button>
+          <button type="button" class="ghost-icon-btn" id="btnThemeToggle" title="切换日夜配色" aria-label="切换日夜配色">
+            <svg class="ico" id="themeIco" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button type="button" class="ghost-icon-btn" id="btnOpenSettings" title="账号、节点与配色设置" aria-label="设置">
+            <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.16.07.33.1.51.1H21a2 2 0 1 1 0 4h-.09c-.18 0-.35.03-.51.1-.61.25-1 .85-1 1.51z"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Toast -->
+    <div class="toast-banner" id="toast" role="status" aria-live="polite"></div>
+
+    <!-- 主视口 -->
+    <main class="main-stage">
+
+      <!-- 极简 PIN 门禁 -->
+      <section class="auth-wrap" id="viewAuth" aria-label="访问验证">
+        <form class="auth-card" id="authForm">
+          <div class="auth-eyebrow">EASYPUB MOBILE</div>
+          <h1 class="auth-title">进入 EasyPub</h1>
+          <p class="auth-sub">输入 6 位数字 PIN 解锁（记住 30 天）</p>
+          <input
+            class="field-input pin-field"
+            id="pinInput"
+            type="tel"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            maxlength="6"
+            autocomplete="one-time-code"
+            placeholder="••••••"
+            required
+          />
+          <div class="inline-err" id="authErr" role="alert"></div>
+          <button class="btn-primary" id="btnPinSubmit" type="submit">进入</button>
+        </form>
+      </section>
+
+      <!-- Tab 1：下载 -->
+      <section class="view-pane hidden" id="viewDownload">
+        <div class="search-bar">
+          <input class="field-input" id="searchInput" type="search" placeholder="输入书名，或 书名@作者" autocomplete="off" />
+          <button class="btn-primary" id="btnSearch" type="button">搜索</button>
+        </div>
+
+        <div class="quick-strip">
+          <div class="quick-pills">
+            <button type="button" class="btn-pill" id="btnOpenLn">轻小说分卷</button>
+          </div>
+          <button type="button" class="mode-toggle" id="btnAfterMode" title="切换下载后直接成书进入传输，还是送入制作台微调">一步成书</button>
+        </div>
+
+        <div id="downloadStage"></div>
+      </section>
+
+      <!-- Tab 2：制作 -->
+      <section class="view-pane hidden" id="viewMake">
+        <div class="pane-stack" id="makeStage"></div>
+      </section>
+
+      <!-- Tab 3：传输 -->
+      <section class="view-pane hidden" id="viewTransfer">
+        <div class="pane-stack" id="transferStage"></div>
+      </section>
+
+    </main>
+
+    <!-- 悬浮实时进度条 -->
+    <div class="transfer-bar hidden" id="transferBar" role="status" aria-live="polite"></div>
+
+    <!-- 极简 3 栏底栏：下载 · 制作 · 传输 -->
+    <nav class="bottom-nav hidden" id="bottomNav" aria-label="主导航">
+      <div class="bottom-nav-inner">
+        <button type="button" class="nav-tab is-active" data-nav="download">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>下载</span>
+        </button>
+        <button type="button" class="nav-tab" data-nav="make">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span>制作</span>
+        </button>
+        <button type="button" class="nav-tab" data-nav="transfer">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          <span>传输</span>
+          <span class="nav-dot" id="navTransferDot"></span>
+        </button>
+      </div>
+    </nav>
+
+  </div>
+
+  <!-- 统一底部滑出抽屉（设置与 Z-Lib / 任务记录 / 轻小说分卷） -->
+  <div class="sheet-backdrop" id="sheetBackdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="sheet-card" id="sheetCard"></div>
+  </div>
+
+  <!-- 隐藏的全局文件选择器 -->
+  <input id="globalTxtFile" type="file" accept=".txt,text/plain" class="hidden" />
+  <input id="globalCoverFile" type="file" accept="image/*" class="hidden" />
+  <input id="globalEpubFile" type="file" accept=".epub,application/epub+zip" class="hidden" />
+
+  <script src="/js/app.js?v=3.7"></script>
+</body>
+</html>

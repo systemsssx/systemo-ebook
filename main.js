@@ -5820,9 +5820,11 @@ ipcMain.handle('zlib-download-and-unpack', async (event, payload = {}) => {
         const fallbackAuthor = String(book.authorText || payload.queryAuthor || '').trim();
         const cleanAuthor = (fallbackAuthor && fallbackAuthor !== '未知作者') ? fallbackAuthor : '';
 
-        if (ext === 'epub') {
-            pushLog(`@@PROGRESS ${JSON.stringify({ done: 86, total: 100, unit: '%', source: 'EPUB 拆解重排中' })}`);
-            pushLog('下载完成，正在拆解 EPUB 并按 EasyPub 规范重排为纯净 TXT…');
+        const UNPACKABLE_EBOOK_EXTS = new Set(['epub', 'azw3', 'mobi', 'kf8', 'azw']);
+        if (UNPACKABLE_EBOOK_EXTS.has(ext)) {
+            const extLabel = ext.toUpperCase();
+            pushLog(`@@PROGRESS ${JSON.stringify({ done: 86, total: 100, unit: '%', source: `${extLabel} 拆解重排中` })}`);
+            pushLog(`下载完成，正在拆解 ${extLabel} 并按 EasyPub 规范重排为纯净 TXT…`);
 
             const safeStem = displayTitle.slice(0, 80);
             const outTxtPath = path.join(DOWNLOAD_DIR, `${safeStem}.txt`);
@@ -5832,7 +5834,7 @@ ipcMain.handle('zlib-download-and-unpack', async (event, payload = {}) => {
 
             const unpacked = await runEpubToTxt(dl.filePath, outTxtPath, coverOutBase);
 
-            // 原始 EPUB 拆完即删，避免留在 download/ 干扰后续转换或误扫描
+            // 原始电子书拆完即删，避免留在 download/ 干扰后续转换或误扫描
             try { if (fs.existsSync(dl.filePath)) fs.unlinkSync(dl.filePath); } catch (e) {}
 
             if (!unpacked || !unpacked.success || !unpacked.txt_path || !fs.existsSync(unpacked.txt_path)) {
@@ -5843,7 +5845,8 @@ ipcMain.handle('zlib-download-and-unpack', async (event, payload = {}) => {
                 return {
                     success: false,
                     isImageOnly: !!(unpacked && unpacked.is_image_only),
-                    error: (unpacked && unpacked.error) || 'EPUB 拆解重排为 TXT 失败'
+                    isDrm: !!(unpacked && unpacked.is_drm),
+                    error: (unpacked && unpacked.error) || `${extLabel} 拆解重排为 TXT 失败`
                 };
             }
 
@@ -5862,6 +5865,7 @@ ipcMain.handle('zlib-download-and-unpack', async (event, payload = {}) => {
             pushLog(`@@PROGRESS ${JSON.stringify({ done: 100, total: 100, unit: '%', source: '精校源 Pro Max' })}`);
             logUpload('ZLIB-REPACK', JSON.stringify({
                 bookId,
+                sourceExt: ext,
                 title: finalTitle,
                 chapters: unpacked.chapter_count,
                 chars: unpacked.total_chars,
@@ -5873,6 +5877,7 @@ ipcMain.handle('zlib-download-and-unpack', async (event, payload = {}) => {
                 kind: 'txt',
                 fromZlib: true,
                 unpackedFromEpub: true,
+                sourceExt: ext,
                 filePath: unpacked.txt_path,
                 fileName: path.basename(unpacked.txt_path),
                 title: finalTitle,
@@ -5889,7 +5894,7 @@ ipcMain.handle('zlib-download-and-unpack', async (event, payload = {}) => {
             purgeDownloadDir('zlib-unsupported-ext');
             return {
                 success: false,
-                error: `下载到的文件格式（.${ext || 'unknown'}）暂不支持拆解重排，请选择 EPUB 或 TXT 版本`
+                error: `下载到的文件格式（.${ext || 'unknown'}）暂不支持拆解重排，请选择 EPUB / AZW3 / MOBI / TXT 版本`
             };
         }
 

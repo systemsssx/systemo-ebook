@@ -1,104 +1,89 @@
 > **Project Guide (HTML Blog): [https://systemsssx.github.io/systemo-ebook/](https://systemsssx.github.io/systemo-ebook/)**
 >
-> **[简体中文](README.md) | [English](README_EN.md) | [Download Release](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.1.0) | [Changelog](CHANGELOG.md)**
+> **[简体中文](README.md) | [English](README_EN.md) | [Download Dual Editions (v2.2.0)](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.2.0) | [Tunnel Setup Guide](docs/TUNNEL_GUIDE.md) | [Changelog](CHANGELOG.md)**
 
 # systemo ebook
 
-A local Windows desktop tool for finding web novels, formatting TXT files into EPUBs, transferring books to e-readers or phones, and reading locally.
+A local Windows e-book workbench—available as both a **Desktop App** and a **Self-Hosted Mobile PWA Server**—for finding novels, unpacking and repacking e-books (`EPUB / TXT / AZW3 / MOBI`) into clean EPUBs, and sending them directly to Apple Books, Kindle, or e-ink readers.
 
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-3A291B)](https://github.com/systemsssx/systemo-ebook/releases)
-[![release](https://img.shields.io/badge/release-v2.1.0-8E6E3E)](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.1.0)
+[![release](https://img.shields.io/badge/release-v2.2.0-8E6E3E)](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.2.0)
+[![editions](https://img.shields.io/badge/editions-Desktop%20%2B%20Mobile%20Server-5C4631)](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.2.0)
 [![blog](https://img.shields.io/badge/docs-HTML%20Blog-5C4631)](https://systemsssx.github.io/systemo-ebook/)
 [![GitHub stars](https://img.shields.io/github/stars/systemsssx/systemo-ebook?style=social)](https://github.com/systemsssx/systemo-ebook/stargazers)
 
 ![systemo ebook](docs/social-preview.png)
 
-**Positioning:** Turn web novels and local TXT files into standard EPUBs with chapters and covers, then send them to your phone, Kindle, or tablet—entirely on your own computer to avoid juggling separate scripts and tools.
-
 ---
 
-## How a Book Moves Through the App
+## Two Editions, One Core Engine
 
-`Find or Import TXT` → `Split Chapters & Fetch Cover` → `Build EPUB` → `Send to Device` → `Store & Read Locally`
+### 1. Desktop Workbench (Windows Electron App)
+- **Curated Pro Max (Z-Library All-Format Pipeline)**: Built-in headless `heartleo/zlib` CLI with persistent top-bar login, daily quota display, and local Top 2 quality ranking. Searches `EPUB / TXT` first for instant hits, automatically falls back to `AZW3 / MOBI` when no EPUB exists, and unpacks KF8/MOBI/EPUB locally with zero external dependencies (no Calibre needed) while stripping duplicate leading chapter headings before repacking.
+- **Editable Chapters & Local Upscaling**: Review and adjust chapter splits before packaging; compare same-cover sources for higher resolution and upscale offline with a bundled ONNX model.
+- **4 Transfer Channels + Local Library + Split Reader**: Local cloud drive folder sync, LAN WiFi, Send to Kindle, and Baidu Netdisk relay; persistent library and built-in `foliate-js` dual-column reader with draggable split tabs.
 
-- **Find or import**: Search by title (or `Title@Author`) across multiple web novel and light novel sources, pick from aggregated recommendation lists, or drop a local TXT file into the window.
-- **Chapters and covers**: Split chapters automatically with manual editing and preview; look up author metadata and cover candidates, pick the highest-resolution copy of the same cover art, and upscale it with a bundled local model.
-- **Build EPUB**: Pack body text, table of contents, metadata, and cover into a standard EPUB, then clear the temporary download folder automatically.
-- **Send to device**: Choose whichever channel suits your device—local cloud drive folder sync, LAN WiFi browser transfer, Amazon Send to Kindle, or Baidu Netdisk relay for Apple Books.
-- **Library and reading**: Keep generated books in a persistent local library (retained even if you switch export folders) and double-click any entry to read it in the built-in viewer.
-
----
-
-## How Each Part Works
-
-### Downloading, Chapter Splitting, and Covers
-- **Source routing & Curated Pro Max**: Alongside fast general sources, proofread sources, and light novel volume pickers, the app now bundles the headless `heartleo/zlib` CLI as "Curated Pro Max". Sign in from the top bar with persistent local session state, view remaining daily download quota in the source picker, pick from the top 2 locally scored curated editions, and automatically unpack downloaded EPUBs into clean TXT (preserving original chapter markers and high-res covers) before repacking with EasyPub's unified typography.
-- **Editable TXT splitting**: When a local TXT file has irregular chapter headings, you can inspect the parsed list and add, delete, or rename chapters before packaging.
-- **Cover selection and local upscaling**: Compares identical cover images across sources to pick the sharper original, then runs a local offline upscaler without paid external APIs.
-
-### Sending Books to Phones, Tablets, and Kindles
-- **Local cloud folder**: Detects local iCloud Drive, OneDrive, or Google Drive sync folders on your PC and writes EPUBs into an `EasyPub` subfolder for background syncing.
-- **LAN WiFi transfer**: Connects your PC and mobile browser on the same WiFi network to receive books directly, with automatic background browser driver updates.
-- **Send to Kindle**: Uses Amazon's official web uploader; session state stays in a local app partition without storing passwords.
-- **Baidu Netdisk relay**: Launches an isolated native Chrome or Edge session for Baidu authorization when sending to Apple Books, avoiding embedded-window blocks.
-
-### Library, Reader, and Workspace
-- **Persistent library**: Keeps book history across export directory changes, displays embedded EPUB covers in the send queue, and supports batch send, export, or removal.
-- **Built-in reader**: Powered by `foliate-js` with TOC navigation, bookmarks, full-text search, typography controls, page-flip or scroll modes, and three palettes (Parchment, Ivory, Night).
-- **Layout options**: Runs as a single focused view by default; on wider screens, drag any top tab to open a side-by-side dual-page split, or toggle plain paper mode and Chinese/English UI.
+### 2. Mobile PWA Server (`web-server/`)
+- **Minimalist 3-Tab Mobile UI (`Download · Make · Transfer`)**: Zero external npm dependencies, 4 studio palettes with one-tap day/night toggle, floating progress bar, and full-screen iOS Add-to-Home-Screen PWA support.
+- **Standalone Mobile Auth**: Sign into Z-Library directly from the settings drawer and authorize Amazon Send to Kindle directly from the **Transfer** tab via either **Host PC Amazon Login Window** (auto-captures cookies upon sign-in) or **Remote Cookie Paste** (works entirely from your phone, no desktop app installation required).
+- **PIN Gate & Silent Windows Autostart**: Protected by a user-defined 6-digit PIN (`scrypt` salted hash, rate-limited brute-force lock, 30-day sliding `HttpOnly Secure` cookie), with generic zero-window `daemon_hidden.pyw` and `install-autostart.ps1`.
 
 ---
 
 ## Screenshots
 
+### Desktop Edition
 | Download & Multi-Source Search | TXT Splitting & Cover Preview |
 | :---: | :---: |
 | ![Download](docs/screenshots/01-download.png) | ![Make](docs/screenshots/02-make.png) |
-| **Four Delivery Channels & Queue** | **Local Library** |
-| ![Transfer](docs/screenshots/03-transfer-4ch.png) | ![Library](docs/screenshots/04-library.png) |
-| **Draggable Dual-Page Split** | **Continuous Pipeline View** |
-| ![Split Folio](docs/screenshots/05-split-folio.png) | ![One-Click](docs/screenshots/06-oneclick.png) |
-| **Built-in Reader (Parchment)** | **Built-in Reader (Night)** |
-| ![Reader Parchment](docs/screenshots/07-reader.png) | ![Reader Night](docs/screenshots/08-reader-dark.png) |
+| **Four Delivery Channels & Queue** | **Draggable Dual-Page Split** |
+| ![Transfer](docs/screenshots/03-transfer-4ch.png) | ![Split Folio](docs/screenshots/05-split-folio.png) |
+
+### Mobile PWA Server Edition (iPhone 390px)
+| Download (Pro Max + Web Sources) | Make (Chapters & Cover) | Transfer (Share / Kindle Auth / WiFi) |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/09-mobile-download.png" width="230" alt="Mobile Download" /> | <img src="docs/screenshots/10-mobile-make.png" width="230" alt="Mobile Make" /> | <img src="docs/screenshots/11-mobile-transfer.png" width="230" alt="Mobile Transfer" /> |
 
 ---
 
-## Privacy and Usage Boundaries
+## Custom Domain & Remote Access (Spaceship + Cloudflare Tunnel)
 
-- **Local execution**: Text cleanup, chapter splitting, cover upscaling, and library management run on your own PC; public source and release archives contain zero user settings, library records, cookies, or proxy credentials.
-- **Accounts and network**: Curated Pro Max (Z-Library) signs in via the top bar with persistent local sessions, Kindle requires your own Amazon sign-in, Baidu relay authorizes in your local browser, and WiFi transfer requires the same LAN. If you prefer not to link Baidu Netdisk, use local cloud folder sync or WiFi transfer.
-- **Built-in proxy note**: The proxy core stays off by default and yields to any existing system proxy. Public builds include no private subscription URL; set `EASYPUB_PROXY_SUB_URL` or use your system proxy if needed.
+The public server build contains **no hardcoded domain, PIN, or credentials**. To access your home PC from your phone anywhere over HTTPS without port forwarding:
+
+1. **Point Spaceship DNS to Cloudflare**: Add your Spaceship domain to a free Cloudflare account, copy the two assigned Cloudflare nameservers, and set them under **Custom nameservers** in Spaceship Domain Manager.
+2. **Create a Cloudflare Tunnel**: In Cloudflare **Zero Trust → Networks → Tunnels → Create a tunnel**, map a subdomain (e.g. `epub.example.com`) to `http://127.0.0.1:8766` and copy the Tunnel Token.
+3. **Run the Server**: Copy `web-server/.env.example` to `.env`, set your own 6-digit `EASYPUB_WEB_PIN`, `EASYPUB_WEB_HOSTNAME`, and optional `CLOUDFLARED_TOKEN`, then launch `start-server.cmd` (or run `install-autostart.ps1` for silent zero-window startup).
+
+See the full step-by-step guide (including local `cloudflared.yml` setup) in **[docs/TUNNEL_GUIDE.md](docs/TUNNEL_GUIDE.md)**.
 
 ---
 
-## Getting Started
+## Downloads (v2.2.0 Dual Editions)
 
-### Portable Full Package (Windows 10 / 11 x64)
-1. Download `systemo-ebook-v2.1.0-full.rar` from [Releases](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.1.0) (`281,723,323` bytes / `268.7 MiB`; unpacks to `338` files / `922.4 MB`).
-2. Extract to a writable folder (e.g. `D:\systemo-ebook`, not `C:\Program Files`) and keep the entire folder intact.
-3. Launch `EasyPub.exe`; backend runtime, Pandoc, bundled `zlib` CLI, fonts, and the local upscaler are included, and an empty library on first launch is expected.
+Both archives on **[GitHub Releases v2.2.0](https://github.com/systemsssx/systemo-ebook/releases/tag/v2.2.0)** are 100% sanitized with zero personal settings, cookies, or proxy subscriptions:
 
-SHA256: `F63C8829D6BE476549D8C54A8648DFAFE031EA5CB11F437772E991FEAA792ACC`
+| Edition | Archive | Size (Unpacked) | Requirements | SHA256 |
+| :--- | :--- | :--- | :--- | :--- |
+| **Desktop Full** | `systemo-ebook-v2.2.0-desktop-win-x64.rar` | `266.7 MiB` (`279,667,807` B / `339` files) | Windows 10/11 x64 — extract & run `EasyPub.exe` | `73AAC5133B620A2844ECA9DF8ABD3B6946815355EC05916571B69472C151910D` |
+| **Mobile Server Standalone** | `systemo-ebook-v2.2.0-server-win-x64.rar` | `181.5 MiB` (`190,345,847` B / `286` files) | Windows 10/11 x64 + Node.js 18+ (bundled backend, no Python/Pandoc install needed) — run `start-server.cmd` | `4C39554E7A4703900A901914EB77AB1789DCFB30A578419CFB1546A1E657F861` |
 
-### Running from Source & Custom Book Sources
-Requires Windows 10 / 11 x64, Node.js 18+, Python 3.11+, and Electron 27:
-
+### Running from Source
 ```powershell
+# Desktop Edition (Node.js 18+, Python 3.11+, Electron 27)
 pip install -r requirements.txt
 npm install
 npm start
+
+# Mobile Server Edition (reuses core scripts in parent folder)
+cd web-server
+copy .env.example .env
+node server.js
 ```
-
-- Source and parsing logic live in `zlib_manager.js` (Curated Pro Max driver & Top 2 scoring), `epub_to_txt.py` (heterogeneous EPUB unpacker), `novelmeta/` (metadata and covers), `novel_dl.py` (novel downloads), `rank_pool.py` (recommendations), and `linovelib.py` (light novel volumes).
-- Run `npm run bump` after modifying CSS/JS assets; large runtime binaries (`fonts/`, `models/`, `pandoc-3.10.2/`, `chromedriver.exe`, `tools/mihomo/`, `tools/zlib/`) ship in the Release archive rather than Git.
-
-### Current Release Note
-Only the full edition is maintained, currently at **v2.1.0** (2026-12-29): bundled the `heartleo/zlib` CLI headlessly with a native top-bar Z-Lib sign-in button and centered login modal, added "Curated Pro Max" with daily quota display and a local multi-factor Top 2 quality ranker to the source picker, and added a zero-dependency EPUB-to-TXT unpacker that preserves chapter markers and original covers for unified EasyPub repacking. See [CHANGELOG.md](CHANGELOG.md) for full history.
 
 ---
 
 ## Disclaimer & Credits
 
-This is a non-commercial personal project built strictly for programming study and personal offline reading convenience—no ads, no paid courses, and no monetization. Its download and formatting features automate personal offline caching and EPUB typesetting for eye-friendly devices, not piracy distribution. Please respect copyright, use generated files strictly for personal offline reading, and support authors on official platforms.
+This is a non-commercial personal project built strictly for programming study and personal offline reading convenience—no ads, no paid courses, and no monetization. Please respect copyright, use generated files strictly for personal offline reading, and support authors on official platforms.
 
-Built with [Electron](https://www.electronjs.org/), [foliate-js](https://github.com/johnfactotum/foliate-js), [@readium/css](https://github.com/readium/css), [Pandoc](https://pandoc.org/), [OpenCC](https://github.com/BYVoid/OpenCC), [heartleo/zlib](https://github.com/heartleo/zlib), and [PyInstaller](https://pyinstaller.org/). **All rights reserved.**
+Built with [Electron](https://www.electronjs.org/), [foliate-js](https://github.com/johnfactotum/foliate-js), [@readium/css](https://github.com/readium/css), [Pandoc](https://pandoc.org/), [OpenCC](https://github.com/BYVoid/OpenCC), [heartleo/zlib](https://github.com/heartleo/zlib), [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/), and [PyInstaller](https://pyinstaller.org/). **All rights reserved.**

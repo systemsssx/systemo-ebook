@@ -664,6 +664,90 @@ DEFAULT_CHAPTER_PATTERN = (
 )
 
 
+_GEN_CN_DIGITS = {'零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '兩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9}
+_GEN_CN_NUM_RE = re.compile(r'[零〇一二两兩三四五六七八九十百千]+')
+
+
+def _gen_cn_to_arabic(tok):
+    if not tok:
+        return tok
+    if len(tok) == 1 and tok in _GEN_CN_DIGITS:
+        return str(_GEN_CN_DIGITS[tok])
+    if tok == '十':
+        return '10'
+    total, num, has_unit = 0, 0, False
+    for ch in tok:
+        if ch in _GEN_CN_DIGITS:
+            num = _GEN_CN_DIGITS[ch]
+        elif ch == '十':
+            total += (num or 1) * 10; num = 0; has_unit = True
+        elif ch == '百':
+            total += (num or 1) * 100; num = 0; has_unit = True
+        elif ch == '千':
+            total += (num or 1) * 1000; num = 0; has_unit = True
+        else:
+            return tok
+    total += num
+    if not has_unit and len(tok) > 1:
+        return ''.join(str(_GEN_CN_DIGITS.get(c, c)) for c in tok)
+    return str(total) if total > 0 or tok in ('零', '〇') else tok
+
+
+def _norm_title_for_dedup(s):
+    s = str(s or '').lstrip('\ufeff').strip()
+    s = re.sub(r'[\s\u3000·・•\-—–_:：,，.。!！?？《》「」『』【】()（）/／\\|]+', '', s).lower()
+    s = _GEN_CN_NUM_RE.sub(lambda m: _gen_cn_to_arabic(m.group(0)), s)
+    s = re.sub(r'(?<!\d)0+(\d+)', r'\1', s)
+    return s
+
+
+def _strip_leading_chapter_title(content_lines, title, first_line_is_marker=False):
+    """
+    剥离章节正文开头与章节标题重复的 1~2 行短标题（兼容 BOM、空格/标点差异、中阿数字差异及两行拆分标题）。
+    遇到首行真实正文即停，绝不误伤正文内容。
+    """
+    if not content_lines:
+        return ''
+    idx = 0
+    n = len(content_lines)
+    # 若首行本身就是用户/解包器指定的章节标记行且为短标题，直接跳过该标记行
+    if first_line_is_marker and idx < n:
+        line0 = content_lines[idx].lstrip('\ufeff').strip()
+        if line0 and len(line0) <= 80:
+            kt = _norm_title_for_dedup(title)
+            k0 = _norm_title_for_dedup(line0)
+            if k0 == kt or (kt and k0 and (kt in k0 or k0 in kt)) or len(line0) <= 50:
+                idx += 1
+
+    kt = _norm_title_for_dedup(title)
+    dropped = 0
+    while idx < n and dropped < 2:
+        while idx < n and not content_lines[idx].lstrip('\ufeff').strip():
+            idx += 1
+        if idx >= n:
+            break
+        cur = content_lines[idx].lstrip('\ufeff').strip()
+        if len(cur) > 80 or not kt:
+            break
+        kc = _norm_title_for_dedup(cur)
+        if kc and kc == kt:
+            idx += 1
+            dropped += 1
+            continue
+        # 检查紧邻两行短行拼合是否正好等于章节标题
+        j = idx + 1
+        while j < n and not content_lines[j].lstrip('\ufeff').strip():
+            j += 1
+        if j < n:
+            nxt = content_lines[j].lstrip('\ufeff').strip()
+            if len(cur) <= 40 and len(nxt) <= 60 and _norm_title_for_dedup(cur + nxt) == kt:
+                idx = j + 1
+                dropped += 2
+                continue
+        break
+    return '\n'.join(content_lines[idx:])
+
+
 def split_chapters_by_regex(lines, regex_pattern=None, chapter_markers=None, max_title_length=25, use_ai_filter=False, book_title=''):
     chapters = []
 
@@ -687,13 +771,10 @@ def split_chapters_by_regex(lines, regex_pattern=None, chapter_markers=None, max
             content_lines = []
             if 0 <= start_line < total_lines:
                 content_lines = lines[start_line:end_line]
-                content = '\n'.join(content_lines)
+                content = _strip_leading_chapter_title(content_lines, title, first_line_is_marker=True)
             else:
                 log(f'⚠️ 章节标记越界已跳过：{title}（行号 {start_line + 1} 超出 {total_lines}）', 'WARN')
                 content = ''
-
-            if content_lines and content_lines[0].strip() == title:
-                content = '\n'.join(content_lines[1:])
 
             content = clean_chapter_content(content)
 
@@ -778,10 +859,7 @@ def split_chapters_by_regex(lines, regex_pattern=None, chapter_markers=None, max
             end_line = total_lines
 
         content_lines = lines[start_line + 1:end_line]
-        content = '\n'.join(content_lines)
-
-        if content_lines and content_lines[0].strip() == title:
-            content = '\n'.join(content_lines[1:])
+        content = _strip_leading_chapter_title(content_lines, title, first_line_is_marker=False)
 
         content = clean_chapter_content(content)
 
