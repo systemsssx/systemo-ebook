@@ -1,5 +1,5 @@
-const CACHE_NAME = 'easypub-web-v3.9';
-const SHELL = ['/', '/css/app.css?v=3.9', '/js/app.js?v=3.9', '/manifest.webmanifest?v=3.5', '/icons/icon-192.png?v=3.5'];
+const CACHE_NAME = 'easypub-web-v3.10';
+const SHELL = ['/', '/css/app.css?v=3.10', '/js/app.js?v=3.10', '/manifest.webmanifest?v=3.5', '/icons/icon-192.png?v=3.5'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

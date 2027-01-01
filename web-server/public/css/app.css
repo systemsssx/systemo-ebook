@@ -652,14 +652,6 @@ html[data-theme-group="dark"] .row-act-btn {
   font-size: 13.5px;
 }
 
-.recent-chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 8px;
-}
-
 /* ── 悬浮实时进度条（对齐 AGY Pocket transfer-bar） ──────────────────────── */
 .transfer-bar {
   position: fixed;

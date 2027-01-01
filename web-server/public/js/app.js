@@ -45,7 +45,6 @@
     afterMode: 'auto', // 'auto' (一步成书 -> 传输) | 'studio' (送入制作)
     activeQuery: '',
     proMaxState: null,
-    recentQueries: loadRecentQueries(),
     zlib: { installed: true, loggedIn: false },
     proxy: { enabled: false, ready: false },
     transfer: { kindleReady: false, recentWifiUrls: [] },
@@ -75,20 +74,6 @@
     eventSource: null,
     toastTimer: 0
   };
-
-  function loadRecentQueries() {
-    try {
-      const arr = JSON.parse(localStorage.getItem('epweb_recent_q') || '[]');
-      return Array.isArray(arr) ? arr.slice(0, 6) : [];
-    } catch { return []; }
-  }
-
-  function pushRecentQuery(q) {
-    const clean = String(q || '').trim();
-    if (!clean) return;
-    state.recentQueries = [clean, ...state.recentQueries.filter((x) => x !== clean)].slice(0, 6);
-    localStorage.setItem('epweb_recent_q', JSON.stringify(state.recentQueries));
-  }
 
   // ── 配色引擎 ────────────────────────────────────────────────────────────────
   function applyTheme(id) {
@@ -518,7 +503,6 @@
     if (queryRaw !== undefined) $('searchInput').value = q;
     state.activeQuery = q;
     state.proMaxState = null;
-    pushRecentQuery(q);
     renderDownloadStage();
   }
 
@@ -531,13 +515,6 @@
         el('div', { text: '输入书名搜索精校源或网文源' }),
         el('div', { style: { fontSize: '12px', color: 'var(--ink-faint)' }, text: state.afterMode === 'auto' ? '下载拆解后自动成书并送入「传输」' : '下载拆解后将自动载入「制作」微调' })
       );
-      if (state.recentQueries.length > 0) {
-        const chips = el('div', { className: 'recent-chips' });
-        for (const rq of state.recentQueries) {
-          chips.appendChild(el('button', { type: 'button', className: 'btn-pill', text: rq, onClick: () => triggerSearch(rq) }));
-        }
-        empty.appendChild(chips);
-      }
       host.appendChild(empty);
       return;
     }
@@ -1994,6 +1971,7 @@
   }
 
   async function boot() {
+    try { localStorage.removeItem('epweb_recent_q'); } catch {}
     applyTheme(state.themeId);
     bindEvents();
     if ('serviceWorker' in navigator) {
